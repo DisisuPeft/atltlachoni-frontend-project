@@ -7,6 +7,7 @@ import {
   useSubirEntregaActividadMutation,
 } from "@/redux/features/control-escolar/actividadesApiSlice";
 import type { Actividad } from "@/redux/features/types/control-escolar/type";
+import { DescripcionActividad } from "@/app/utils/plataforma/descripcion-actividad";
 import { sweetAlert } from "@/sweetalert/sweetalerts";
 import {
   ClipboardList,
@@ -194,7 +195,9 @@ function ActividadCard({ actividad }: { actividad: Actividad }) {
         <div className="flex-1 min-w-0">
           <p className="font-semibold text-gray-900 text-sm">{actividad.nombre}</p>
           {actividad.descripcion && (
-            <p className="text-sm text-gray-500 mt-0.5">{actividad.descripcion}</p>
+            <div className="mt-2">
+              <DescripcionActividad descripcion={actividad.descripcion} />
+            </div>
           )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2">
             {actividad.fecha_limite && (

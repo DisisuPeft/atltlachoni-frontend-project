@@ -6,10 +6,15 @@ const unwrapMock = vi.fn();
 const createActividadMock = vi.fn((..._args: [Record<string, unknown>]) => ({
   unwrap: unwrapMock,
 }));
+const updateUnwrapMock = vi.fn();
+const updateActividadMock = vi.fn((..._args: [Record<string, unknown>]) => ({
+  unwrap: updateUnwrapMock,
+}));
 let isLoadingMock = false;
 
 vi.mock("@/redux/features/control-escolar/actividadesApiSlice", () => ({
   useCreateActividadMutation: () => [createActividadMock, { isLoading: isLoadingMock }],
+  useUpdateActividadMutation: () => [updateActividadMock, { isLoading: false }],
 }));
 
 vi.mock("@/sweetalert/sweetalerts", () => ({
@@ -183,5 +188,104 @@ describe("CrearActividadModal", () => {
     fireEvent.click(closeButton);
 
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("pre-fills the form with the activity's data when editing", () => {
+    updateUnwrapMock.mockResolvedValue({ id: 1 });
+
+    render(
+      <CrearActividadModal
+        show
+        onClose={onClose}
+        programaRef="programa-ref-123"
+        modulos={[]}
+        actividad={{
+          id: 55,
+          nombre: "Tarea existente",
+          descripcion: "Descripción previa",
+          programa: "programa-ref-123",
+          programa_nombre: null,
+          modulo: null,
+          modulo_nombre: null,
+          submodulo: null,
+          submodulo_nombre: null,
+          campania: null,
+          campania_nombre: null,
+          fecha_limite: null,
+          permite_entrega_tardia: true,
+          calificacion_maxima: "8.00",
+          total_entregas: 0,
+        }}
+      />,
+    );
+
+    expect(screen.getByDisplayValue("Tarea existente")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Descripción previa")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("8")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /guardar cambios/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("calls the update mutation with the activity's id when editing", async () => {
+    updateUnwrapMock.mockResolvedValue({ id: 1 });
+
+    render(
+      <CrearActividadModal
+        show
+        onClose={onClose}
+        programaRef="programa-ref-123"
+        modulos={[]}
+        actividad={{
+          id: 55,
+          nombre: "Tarea existente",
+          descripcion: null,
+          programa: "programa-ref-123",
+          programa_nombre: null,
+          modulo: null,
+          modulo_nombre: null,
+          submodulo: null,
+          submodulo_nombre: null,
+          campania: null,
+          campania_nombre: null,
+          fecha_limite: null,
+          permite_entrega_tardia: true,
+          calificacion_maxima: "10.00",
+          total_entregas: 0,
+        }}
+      />,
+    );
+
+    fireEvent.change(screen.getByDisplayValue("Tarea existente"), {
+      target: { value: "Tarea renombrada" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /guardar cambios/i }));
+
+    await waitFor(() => expect(updateActividadMock).toHaveBeenCalledTimes(1));
+    expect(updateActividadMock).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 55, nombre: "Tarea renombrada" }),
+    );
+    expect(createActividadMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("toggles a formatted preview of the description", () => {
+    render(
+      <CrearActividadModal
+        show
+        onClose={onClose}
+        programaRef="programa-ref-123"
+        modulos={[]}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText(/instrucciones para el alumno/i), {
+      target: { value: "Objetivo de aprendizaje: Aprender. Instrucciones: 1. Paso uno. 2. Paso dos." },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /vista previa/i }));
+
+    expect(screen.getByText("Paso uno.")).toBeInTheDocument();
+    expect(screen.getByText("Paso dos.")).toBeInTheDocument();
   });
 });

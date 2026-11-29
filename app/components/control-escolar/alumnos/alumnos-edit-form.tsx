@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAlumnoEditForm } from "@/hooks";
 import { sweetAlert } from "@/sweetalert/sweetalerts";
 import Swal from "sweetalert2";
@@ -18,6 +18,14 @@ import {
   useDescargarReciboConsolidadoMutation,
   useGenerarConstanciaEstudiosMutation,
 } from "@/redux/features/control-escolar/alumnosApiSlice";
+import {
+  useGetCredencialesQuery,
+  useGenerarCredencialMutation,
+  useRegenerarCredencialMutation,
+  useRevocarCredencialMutation,
+  useDescargarCredencialMutation,
+  useSubirFotoEstudianteMutation,
+} from "@/redux/features/control-escolar/credencialesApiSlice";
 import { useRetrieveUserQuery } from "@/redux/features/auth/authApiSlice";
 import { useGetEstadoCuentaEstudianteQuery } from "@/redux/features/control-escolar/pagosApiSlice";
 import EstadoCobroBadge from "../pagos/estado-cobro-badge";
@@ -48,6 +56,10 @@ import {
   FileText,
   RotateCw,
   Award,
+  Camera,
+  IdCard,
+  RefreshCw,
+  Ban,
 } from "lucide-react";
 
 interface Props {
@@ -124,12 +136,35 @@ function ProfileHeader({
   onInscribir: () => void;
 }) {
   const { data: estudiante, isLoading } = useRetrieveEstudianteQuery(uuid);
+  const { data: currentUser } = useRetrieveUserQuery();
+  const canManageFoto =
+    currentUser?.roles_list?.some((r) =>
+      ["Administrador", "Tutor"].includes(r.nombre),
+    ) ?? false;
   const [activar, { isLoading: activando }] = useActivarEstudianteMutation();
   const [desactivar, { isLoading: desactivando }] =
     useDesactivarEstudianteMutation();
   const [reenviarInvitacion, { isLoading: reenviando }] =
     useReenviarInvitacionEstudianteMutation();
+  const [subirFoto, { isLoading: subiendoFoto }] =
+    useSubirFotoEstudianteMutation();
+  const fotoInputRef = useRef<HTMLInputElement>(null);
   const toggling = activando || desactivando;
+
+  const handleFotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const res = await subirFoto({ estudianteId: uuid, foto: file }).unwrap();
+      sweetAlert("success", res.detail ?? "Foto actualizada.", "Listo");
+    } catch (err) {
+      const data = (err as { data?: { detail?: string; foto?: string[] } })
+        ?.data;
+      const detail = data?.detail ?? data?.foto?.[0];
+      sweetAlert("error", detail ?? "No se pudo subir la foto.", "Error");
+    }
+  };
 
   const handleToggleStatus = async () => {
     try {
@@ -173,11 +208,37 @@ function ProfileHeader({
     <div className="bg-white rounded-xl border border-gray-200 p-6">
       <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
         {/* Avatar */}
-        <div className="w-16 h-16 rounded-2xl bg-[#F0F6FF] flex items-center justify-center flex-shrink-0">
-          {isLoading ? (
-            <div className="w-8 h-3 bg-gray-200 rounded animate-pulse" />
-          ) : (
-            <span className="text-xl font-bold text-[#0056D2]">{initials}</span>
+        <div className="relative w-16 h-16 flex-shrink-0 group">
+          <div className="w-16 h-16 rounded-2xl bg-[#F0F6FF] flex items-center justify-center overflow-hidden">
+            {isLoading ? (
+              <div className="w-8 h-3 bg-gray-200 rounded animate-pulse" />
+            ) : (
+              <span className="text-xl font-bold text-[#0056D2]">{initials}</span>
+            )}
+          </div>
+          {canManageFoto && !isLoading && (
+            <>
+              <button
+                type="button"
+                onClick={() => fotoInputRef.current?.click()}
+                disabled={subiendoFoto}
+                title="Subir foto del alumno"
+                className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-100"
+              >
+                {subiendoFoto ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <Camera className="w-5 h-5" />
+                )}
+              </button>
+              <input
+                ref={fotoInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={handleFotoChange}
+              />
+            </>
           )}
         </div>
 
@@ -857,6 +918,168 @@ function PagoRow({
   );
 }
 
+// ── Credencial digital ───────────────────────────────────────────────
+
+function CredencialAccion({ inscripcionId }: { inscripcionId: number }) {
+  const { data, refetch } = useGetCredencialesQuery({
+    inscripcion: inscripcionId,
+  });
+  const credencial = data?.results?.[0] ?? null;
+
+  const [generar, { isLoading: generando }] = useGenerarCredencialMutation();
+  const [regenerar, { isLoading: regenerando }] =
+    useRegenerarCredencialMutation();
+  const [revocar, { isLoading: revocando }] = useRevocarCredencialMutation();
+  const [descargar, { isLoading: descargando }] =
+    useDescargarCredencialMutation();
+  const [confirmingRevoke, setConfirmingRevoke] = useState(false);
+
+  const loading = generando || regenerando || revocando || descargando;
+
+  const handleError = (err: unknown, fallback: string) => {
+    const detail = (err as { data?: { detail?: string } })?.data?.detail;
+    sweetAlert("error", detail ?? fallback, "Error");
+  };
+
+  const handleGenerar = async () => {
+    try {
+      const blob = await generar({ inscripcionId }).unwrap();
+      openOrDownloadBlob(blob, `credencial_${inscripcionId}.pdf`);
+      refetch();
+    } catch (err) {
+      handleError(err, "No se pudo generar la credencial.");
+    }
+  };
+
+  const handleDescargar = async () => {
+    if (!credencial) return;
+    try {
+      const blob = await descargar({ id: credencial.id }).unwrap();
+      openOrDownloadBlob(blob, `credencial_${inscripcionId}.pdf`);
+    } catch (err) {
+      handleError(err, "No se pudo descargar la credencial.");
+    }
+  };
+
+  const handleRegenerar = async () => {
+    if (!credencial) return;
+    try {
+      const blob = await regenerar({ id: credencial.id }).unwrap();
+      openOrDownloadBlob(blob, `credencial_${inscripcionId}.pdf`);
+      refetch();
+    } catch (err) {
+      handleError(err, "No se pudo regenerar la credencial.");
+    }
+  };
+
+  const handleRevocar = async () => {
+    if (!credencial) return;
+    try {
+      const res = await revocar({ id: credencial.id }).unwrap();
+      sweetAlert("success", res.detail ?? "Credencial revocada.", "Listo");
+      setConfirmingRevoke(false);
+      refetch();
+    } catch (err) {
+      handleError(err, "No se pudo revocar la credencial.");
+    }
+  };
+
+  if (!credencial || !credencial.tiene_credencial) {
+    return (
+      <button
+        type="button"
+        onClick={handleGenerar}
+        disabled={loading}
+        title="Generar credencial digital en PDF"
+        className="flex items-center gap-1.5 text-xs font-medium text-[#0056D2] hover:text-[#00419e] transition-colors disabled:opacity-50"
+      >
+        {generando ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        ) : (
+          <IdCard className="w-3.5 h-3.5" />
+        )}
+        Credencial digital
+      </button>
+    );
+  }
+
+  return (
+    <span className="flex items-center gap-1.5">
+      <span
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${
+          credencial.vigente
+            ? "bg-emerald-50 text-emerald-700"
+            : "bg-red-50 text-red-600"
+        }`}
+      >
+        {credencial.vigente ? "Credencial vigente" : "Credencial revocada"}
+      </span>
+
+      <button
+        type="button"
+        onClick={handleDescargar}
+        disabled={loading}
+        title="Descargar credencial"
+        className="p-1 text-gray-400 hover:text-[#0056D2] transition-colors disabled:opacity-50"
+      >
+        {descargando ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        ) : (
+          <IdCard className="w-3.5 h-3.5" />
+        )}
+      </button>
+
+      {credencial.vigente && (
+        <button
+          type="button"
+          onClick={handleRegenerar}
+          disabled={loading}
+          title="Regenerar credencial"
+          className="p-1 text-gray-400 hover:text-amber-600 transition-colors disabled:opacity-50"
+        >
+          {regenerando ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <RefreshCw className="w-3.5 h-3.5" />
+          )}
+        </button>
+      )}
+
+      {credencial.vigente &&
+        (confirmingRevoke ? (
+          <span className="flex items-center gap-1">
+            <span className="text-xs text-red-600">¿Revocar?</span>
+            <button
+              type="button"
+              onClick={handleRevocar}
+              disabled={loading}
+              className="text-xs px-1.5 py-0.5 bg-red-600 text-white rounded hover:bg-red-700"
+            >
+              Sí
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmingRevoke(false)}
+              className="text-xs px-1.5 py-0.5 border border-gray-300 rounded text-gray-600 hover:bg-gray-50"
+            >
+              No
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmingRevoke(true)}
+            disabled={loading}
+            title="Revocar credencial"
+            className="p-1 text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
+          >
+            <Ban className="w-3.5 h-3.5" />
+          </button>
+        ))}
+    </span>
+  );
+}
+
 // ── Inscripciones tab ────────────────────────────────────────────────
 
 function InscripcionesTab({ uuid }: { uuid: string }) {
@@ -1180,6 +1403,8 @@ function InscripcionesTab({ uuid }: { uuid: string }) {
                     )}
                     Constancia de estudios
                   </button>
+                  <span className="text-gray-200">|</span>
+                  <CredencialAccion inscripcionId={ins.id} />
                 </>
               )}
             </div>

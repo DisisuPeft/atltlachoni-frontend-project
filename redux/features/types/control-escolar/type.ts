@@ -887,6 +887,30 @@ export interface ResultadoExamen {
   intento: number;
 }
 
+export interface CredencialEstudiantil {
+  id: number;
+  inscripcion: number;
+  token: string;
+  tiene_credencial: boolean;
+  vigente: boolean;
+  alumno_nombre: string;
+  programa_nombre: string;
+  fecha_generacion: string | null;
+  vigente_desde: string | null;
+  vigente_hasta: string | null;
+  revocada_en: string | null;
+  created_at: string;
+}
+
+export interface CredencialPublica {
+  alumno_nombre: string;
+  programa_nombre: string;
+  vigente_desde: string;
+  vigente_hasta: string;
+  vigente: boolean;
+  fecha_generacion: string;
+}
+
 export interface CreateExamenBody {
   name: string;
   programa_educativo: number;

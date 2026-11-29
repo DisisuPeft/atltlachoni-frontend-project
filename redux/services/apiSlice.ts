@@ -99,6 +99,7 @@ export const apiSlice = createApi({
     "EntregasActividad",
     "Materiales",
     "Campanias",
+    "Credenciales",
   ],
   endpoints: (builder) => ({}),
 });

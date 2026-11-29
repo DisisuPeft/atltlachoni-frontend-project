@@ -13,6 +13,8 @@ export type CampaniasQueryArgs = {
   instituto?: number;
   status?: string;
   pagination?: boolean;
+  /** uuid/ref del programa educativo; filtra las campañas de ese programa. */
+  programa?: string;
 };
 
 const campaniasApiSlice = apiSlice.injectEndpoints({
@@ -70,12 +72,14 @@ const campaniasApiSlice = apiSlice.injectEndpoints({
           instituto,
           status,
           pagination = true,
+          programa,
         } = (params ?? {}) as CampaniasQueryArgs;
         const qs = new URLSearchParams();
         qs.set("page", String(page));
         if (search) qs.set("search", search);
         if (instituto) qs.set("instituto", String(instituto));
         if (status && status !== "all") qs.set("status", status);
+        if (programa) qs.set("programa", programa);
         qs.set("pagination", pagination ? "true" : "false");
         return `/control-escolar/campanias/?${qs.toString()}`;
       },

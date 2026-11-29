@@ -93,6 +93,24 @@ const actividadesApiSlice = apiSlice.injectEndpoints({
             ]
           : [{ type: "Actividades" as const, id: "LIST" }],
     }),
+    updateActividad: builder.mutation<
+      Actividad,
+      { id: number } & Partial<ActividadBody>
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/control-escolar/actividades/${id}/`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: [{ type: "Actividades" as const, id: "LIST" }],
+    }),
+    deleteActividad: builder.mutation<void, number>({
+      query: (id) => ({
+        url: `/control-escolar/actividades/${id}/`,
+        method: "DELETE",
+      }),
+      invalidatesTags: [{ type: "Actividades" as const, id: "LIST" }],
+    }),
     calificarEntrega: builder.mutation<
       EntregaActividad,
       { id: number; actividad: number; body: CalificarEntregaBody }
@@ -114,5 +132,7 @@ export const {
   useCreateActividadMutation,
   useGetEntregasActividadQuery,
   useSubirEntregaActividadMutation,
+  useUpdateActividadMutation,
+  useDeleteActividadMutation,
   useCalificarEntregaMutation,
 } = actividadesApiSlice;

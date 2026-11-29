@@ -350,8 +350,11 @@ export default function ProgramMaterialesTab({ programaId }: Props) {
   const [uploadModulo, setUploadModulo] = useState<number | undefined>();
   const [previewing, setPreviewing] = useState<Material | null>(null);
 
-  const { data: campaniasData } = useRetrieveCampaniasQuery();
-  const campaniasList: Campania[] = campaniasData?.results ?? [];
+  const { data: campaniasData } = useRetrieveCampaniasQuery({
+    pagination: false,
+    programa: programaId,
+  });
+  const campaniasList: Campania[] = campaniasData ?? [];
 
   const { data: modulos, refetch: refetchModulos } = useModulosProgramaQuery({
     ref: programaId,
