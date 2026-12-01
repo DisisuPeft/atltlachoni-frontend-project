@@ -154,7 +154,7 @@ export function CalificarForm({
   );
 }
 
-function EntregaRow({
+export function EntregaRow({
   entrega,
   calificacionMaxima,
 }: {
@@ -162,7 +162,8 @@ function EntregaRow({
   calificacionMaxima: string;
 }) {
   const [showCalificar, setShowCalificar] = useState(false);
-  const totalArchivos = 1 + entrega.archivos_adicionales.length;
+  const archivosAdicionales = entrega.archivos_adicionales ?? [];
+  const totalArchivos = 1 + archivosAdicionales.length;
 
   return (
     <div className="border border-gray-200 rounded-lg p-3">
@@ -189,7 +190,7 @@ function EntregaRow({
               downloadUrl={entrega.download_url}
               previewUrl={entrega.preview_url}
             />
-            {entrega.archivos_adicionales.map((a) => (
+            {archivosAdicionales.map((a) => (
               <ArchivoChip
                 key={a.id}
                 nombre={a.original_name}

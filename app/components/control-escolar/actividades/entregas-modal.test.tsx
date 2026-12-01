@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { CalificarForm } from "./entregas-modal";
+import { CalificarForm, EntregaRow } from "./entregas-modal";
 import type { EntregaActividad } from "@/redux/features/types/control-escolar/type";
 
 const unwrapMock = vi.fn();
@@ -111,5 +111,50 @@ describe("CalificarForm", () => {
   it("disables the submit button while the grade input is empty", () => {
     render(<CalificarForm entrega={buildEntrega()} calificacionMaxima="10" />);
     expect(screen.getByRole("button", { name: /calificar/i })).toBeDisabled();
+  });
+});
+
+describe("EntregaRow", () => {
+  // Regression: the backend added `archivos_adicionales` recently and may
+  // not send it yet in every environment (pending migration). Rendering
+  // must not crash when it's missing from the payload.
+  it("renders without crashing when archivos_adicionales is missing from the payload", () => {
+    const { archivos_adicionales: _omitted, ...sinArchivosAdicionales } =
+      buildEntrega();
+
+    render(
+      <EntregaRow
+        entrega={sinArchivosAdicionales as EntregaActividad}
+        calificacionMaxima="10"
+      />,
+    );
+
+    expect(screen.getByText("tarea.pdf")).toBeInTheDocument();
+  });
+
+  it("renders every additional file as its own chip when present", () => {
+    render(
+      <EntregaRow
+        entrega={buildEntrega({
+          archivos_adicionales: [
+            {
+              id: 7,
+              original_name: "extra1.pdf",
+              mime_type: "application/pdf",
+              size: 2048,
+              size_formatted: "2 KB",
+              file_type: "document",
+              download_url: "/files/extra1.pdf",
+              preview_url: null,
+              created_at: "2026-12-01T12:00:00Z",
+            },
+          ],
+        })}
+        calificacionMaxima="10"
+      />,
+    );
+
+    expect(screen.getByText("extra1.pdf")).toBeInTheDocument();
+    expect(screen.getByText("2 archivos")).toBeInTheDocument();
   });
 });

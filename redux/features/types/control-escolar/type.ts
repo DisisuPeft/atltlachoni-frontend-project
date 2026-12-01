@@ -648,10 +648,12 @@ export interface EntregaActividad {
   size: number;
   size_formatted: string;
   file_type: string;
-  file_extension: string;
+  // Opcionales: el backend los agregó recientemente y puede que todavía no
+  // los regrese en todos los ambientes (p. ej. antes de aplicar la migración).
+  file_extension?: string;
   download_url: string | null;
   preview_url: string | null;
-  archivos_adicionales: ArchivoAdicionalEntrega[];
+  archivos_adicionales?: ArchivoAdicionalEntrega[];
   actividad: number;
   actividad_nombre: string;
   estudiante: number;
@@ -663,7 +665,7 @@ export interface EntregaActividad {
   calificado_por: number | null;
   calificado_en: string | null;
   esta_calificada: boolean;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface InscripcionBody {

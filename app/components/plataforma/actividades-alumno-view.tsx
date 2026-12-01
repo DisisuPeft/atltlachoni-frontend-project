@@ -332,7 +332,7 @@ function EntregaForm({
   );
 }
 
-function ActividadCard({ actividad }: { actividad: Actividad }) {
+export function ActividadCard({ actividad }: { actividad: Actividad }) {
   const { data, isLoading } = useGetEntregasActividadQuery({
     actividad: actividad.id,
   });
@@ -341,9 +341,8 @@ function ActividadCard({ actividad }: { actividad: Actividad }) {
   const vencida =
     !!actividad.fecha_limite && new Date(actividad.fecha_limite) < new Date();
 
-  const totalArchivosEntrega = entrega
-    ? 1 + entrega.archivos_adicionales.length
-    : 0;
+  const archivosAdicionales = entrega?.archivos_adicionales ?? [];
+  const totalArchivosEntrega = entrega ? 1 + archivosAdicionales.length : 0;
 
   return (
     <div className="border border-gray-200 rounded-xl p-5 space-y-3">
@@ -405,7 +404,7 @@ function ActividadCard({ actividad }: { actividad: Actividad }) {
                 downloadUrl={entrega.download_url}
                 previewUrl={entrega.preview_url}
               />
-              {entrega.archivos_adicionales.map((a) => (
+              {archivosAdicionales.map((a) => (
                 <ArchivoEntregadoChip
                   key={a.id}
                   nombre={a.original_name}
