@@ -24,8 +24,10 @@ function buildEntrega(overrides: Partial<EntregaActividad> = {}): EntregaActivid
     size: 1024,
     size_formatted: "1 KB",
     file_type: "pdf",
+    file_extension: "pdf",
     download_url: "/files/tarea.pdf",
     preview_url: null,
+    archivos_adicionales: [],
     actividad: 42,
     actividad_nombre: "Tarea 1",
     estudiante: 9,
@@ -37,6 +39,7 @@ function buildEntrega(overrides: Partial<EntregaActividad> = {}): EntregaActivid
     calificado_por: null,
     calificado_en: null,
     esta_calificada: false,
+    created_at: "2026-12-01T12:00:00Z",
     ...overrides,
   };
 }

@@ -17,10 +17,15 @@ import {
   AlertCircle,
   Loader2,
   FileText,
+  Eye,
+  Download,
+  X,
+  Plus,
 } from "lucide-react";
 
 const UPLOAD_HOST = process.env.NEXT_PUBLIC_UPLOAD_HOST;
 const MAX_MB = 200;
+const MAX_ARCHIVOS_ADICIONALES = 3;
 const TIPOS_ACEPTADOS = [
   "video/*",
   "application/pdf",
@@ -34,6 +39,56 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function hostUrl(path: string | null) {
+  return path ? `${UPLOAD_HOST}${path}` : null;
+}
+
+// Chip de un archivo ya entregado (principal o adicional): descarga directa
+// y, si el backend ofrece previsualización (solo imágenes/documentos), un
+// botón de "Ver" aparte — nunca se intenta incrustar video/audio/zip.
+function ArchivoEntregadoChip({
+  nombre,
+  downloadUrl,
+  previewUrl,
+}: {
+  nombre: string;
+  downloadUrl: string | null;
+  previewUrl: string | null;
+}) {
+  const download = hostUrl(downloadUrl);
+  const preview = hostUrl(previewUrl);
+  return (
+    <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-2.5 py-1.5">
+      <FileText className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+      <span className="flex-1 text-xs text-gray-700 truncate min-w-0">
+        {nombre}
+      </span>
+      {preview && (
+        <a
+          href={preview}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Ver"
+          className="text-gray-400 hover:text-[#0056D2] transition-colors"
+        >
+          <Eye className="w-3.5 h-3.5" />
+        </a>
+      )}
+      {download && (
+        <a
+          href={download}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Descargar"
+          className="text-gray-400 hover:text-[#0056D2] transition-colors"
+        >
+          <Download className="w-3.5 h-3.5" />
+        </a>
+      )}
+    </div>
+  );
+}
+
 function formatFecha(fecha: string) {
   return new Date(fecha).toLocaleString("es-MX", {
     day: "2-digit",
@@ -42,6 +97,35 @@ function formatFecha(fecha: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function FileChipLocal({
+  file,
+  onRemove,
+  disabled,
+}: {
+  file: File;
+  onRemove: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-2 border border-gray-200 rounded-lg px-2.5 py-1.5">
+      <span className="flex-1 text-xs text-gray-700 truncate min-w-0">
+        {file.name}
+      </span>
+      <span className="text-[10px] text-gray-400 shrink-0">
+        {formatBytes(file.size)}
+      </span>
+      <button
+        type="button"
+        onClick={onRemove}
+        disabled={disabled}
+        className="text-gray-400 hover:text-red-500 transition-colors disabled:opacity-40"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
 }
 
 function EntregaForm({
@@ -53,10 +137,22 @@ function EntregaForm({
 }) {
   const [subirEntrega, { isLoading }] = useSubirEntregaActividadMutation();
   const [file, setFile] = useState<File | null>(null);
+  const [extraFiles, setExtraFiles] = useState<File[]>([]);
   const [comentario, setComentario] = useState("");
   const [dragOver, setDragOver] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const extraInputRef = useRef<HTMLInputElement>(null);
+
+  const totalArchivos = (file ? 1 : 0) + extraFiles.length;
+
+  const validarTamano = (f: File) => {
+    if (f.size > MAX_MB * 1024 * 1024) {
+      setLocalError(`El archivo supera el límite de ${MAX_MB}MB`);
+      return false;
+    }
+    return true;
+  };
 
   const handleFile = useCallback((f: File) => {
     if (f.size > MAX_MB * 1024 * 1024) {
@@ -66,6 +162,16 @@ function EntregaForm({
     setLocalError(null);
     setFile(f);
   }, []);
+
+  const handleExtraFile = (f: File) => {
+    if (!validarTamano(f)) return;
+    if (totalArchivos >= MAX_ARCHIVOS_ADICIONALES + 1) {
+      setLocalError("Puedes subir máximo 4 archivos en total (1 principal + 3 adicionales).");
+      return;
+    }
+    setLocalError(null);
+    setExtraFiles((prev) => [...prev, f]);
+  };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -79,15 +185,24 @@ function EntregaForm({
     const formData = new FormData();
     formData.append("actividad", String(actividad.id));
     formData.append("file", file);
+    extraFiles.forEach((f) => formData.append("files", f));
     if (comentario) formData.append("comentario", comentario);
 
     try {
       await subirEntrega(formData).unwrap();
       sweetAlert("success", "Entrega enviada correctamente.", "Listo");
       setFile(null);
+      setExtraFiles([]);
       setComentario("");
     } catch (err) {
-      const detail = (err as { data?: { detail?: string } })?.data?.detail;
+      const data = (err as {
+        data?: {
+          detail?: string;
+          file?: string[];
+          files?: string[];
+        };
+      })?.data;
+      const detail = data?.detail ?? data?.file?.[0] ?? data?.files?.[0];
       sweetAlert("error", detail ?? "No se pudo enviar la entrega.", "Error");
     }
   };
@@ -134,6 +249,47 @@ function EntregaForm({
             </span>
             <span className="text-xs text-gray-400">{formatBytes(file.size)}</span>
           </div>
+
+          {extraFiles.length > 0 && (
+            <div className="space-y-1.5">
+              {extraFiles.map((f, i) => (
+                <FileChipLocal
+                  key={`${f.name}-${i}`}
+                  file={f}
+                  disabled={isLoading}
+                  onRemove={() =>
+                    setExtraFiles((prev) => prev.filter((_, j) => j !== i))
+                  }
+                />
+              ))}
+            </div>
+          )}
+
+          {totalArchivos < MAX_ARCHIVOS_ADICIONALES + 1 && (
+            <>
+              <button
+                type="button"
+                onClick={() => extraInputRef.current?.click()}
+                disabled={isLoading}
+                className="flex items-center gap-1.5 text-xs text-[#0056D2] hover:text-[#004BB5] disabled:opacity-50"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Agregar archivo adicional ({totalArchivos}/{MAX_ARCHIVOS_ADICIONALES + 1})
+              </button>
+              <input
+                ref={extraInputRef}
+                type="file"
+                accept={TIPOS_ACEPTADOS}
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleExtraFile(f);
+                  e.target.value = "";
+                }}
+              />
+            </>
+          )}
+
           <textarea
             value={comentario}
             onChange={(e) => setComentario(e.target.value)}
@@ -153,7 +309,10 @@ function EntregaForm({
             </button>
             <button
               type="button"
-              onClick={() => setFile(null)}
+              onClick={() => {
+                setFile(null);
+                setExtraFiles([]);
+              }}
               disabled={isLoading}
               className="px-3 py-1.5 border border-gray-200 text-gray-500 text-xs rounded-lg hover:bg-gray-50"
             >
@@ -182,9 +341,9 @@ function ActividadCard({ actividad }: { actividad: Actividad }) {
   const vencida =
     !!actividad.fecha_limite && new Date(actividad.fecha_limite) < new Date();
 
-  const fileUrl = entrega?.download_url
-    ? `${UPLOAD_HOST}${entrega.download_url}`
-    : null;
+  const totalArchivosEntrega = entrega
+    ? 1 + entrega.archivos_adicionales.length
+    : 0;
 
   return (
     <div className="border border-gray-200 rounded-xl p-5 space-y-3">
@@ -229,28 +388,31 @@ function ActividadCard({ actividad }: { actividad: Actividad }) {
         </div>
       ) : entrega ? (
         <div className="space-y-3">
-          <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
-            <div className="flex items-center gap-2">
-              <FileText className="w-4 h-4 text-gray-400 shrink-0" />
-              {fileUrl ? (
-                <a
-                  href={fileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 text-sm text-[#0056D2] hover:underline truncate"
-                >
-                  {entrega.original_name}
-                </a>
-              ) : (
-                <span className="flex-1 text-sm text-gray-700 truncate">
-                  {entrega.original_name}
-                </span>
-              )}
+          <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-gray-500">
+                {totalArchivosEntrega}/{MAX_ARCHIVOS_ADICIONALES + 1} archivos
+              </span>
               {entrega.entregado_tarde && (
                 <span className="text-[10px] font-medium text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full shrink-0">
                   Tardía
                 </span>
               )}
+            </div>
+            <div className="space-y-1.5">
+              <ArchivoEntregadoChip
+                nombre={entrega.original_name}
+                downloadUrl={entrega.download_url}
+                previewUrl={entrega.preview_url}
+              />
+              {entrega.archivos_adicionales.map((a) => (
+                <ArchivoEntregadoChip
+                  key={a.id}
+                  nombre={a.original_name}
+                  downloadUrl={a.download_url}
+                  previewUrl={a.preview_url}
+                />
+              ))}
             </div>
             {entrega.comentario && (
               <p className="text-xs text-gray-500 mt-2">{entrega.comentario}</p>

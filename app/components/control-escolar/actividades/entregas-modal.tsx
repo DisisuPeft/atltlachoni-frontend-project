@@ -14,6 +14,7 @@ import { sweetAlert } from "@/sweetalert/sweetalerts";
 import {
   X,
   Download,
+  Eye,
   Clock,
   AlertTriangle,
   CheckCircle2,
@@ -26,6 +27,56 @@ const UPLOAD_HOST = process.env.NEXT_PUBLIC_UPLOAD_HOST;
 function formatBytes(bytes: number) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function hostUrl(path: string | null) {
+  return path ? `${UPLOAD_HOST}${path}` : null;
+}
+
+// Chip de un archivo entregado (principal o adicional): descarga directa y,
+// solo si el backend ofrece previsualización (imágenes/documentos), un
+// botón de "Ver" — nunca se intenta incrustar video/audio/zip.
+function ArchivoChip({
+  nombre,
+  tamano,
+  downloadUrl,
+  previewUrl,
+}: {
+  nombre: string;
+  tamano?: string;
+  downloadUrl: string | null;
+  previewUrl: string | null;
+}) {
+  const download = hostUrl(downloadUrl);
+  const preview = hostUrl(previewUrl);
+  return (
+    <div className="inline-flex items-center gap-1.5 bg-white border border-gray-200 rounded-lg px-2 py-1">
+      <span className="text-xs text-gray-700 max-w-[160px] truncate">{nombre}</span>
+      {tamano && <span className="text-[10px] text-gray-400">{tamano}</span>}
+      {preview && (
+        <a
+          href={preview}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Ver"
+          className="text-gray-400 hover:text-[#0056D2] transition-colors"
+        >
+          <Eye className="w-3 h-3" />
+        </a>
+      )}
+      {download && (
+        <a
+          href={download}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Descargar"
+          className="text-gray-400 hover:text-[#0056D2] transition-colors"
+        >
+          <Download className="w-3 h-3" />
+        </a>
+      )}
+    </div>
+  );
 }
 
 export function CalificarForm({
@@ -60,7 +111,10 @@ export function CalificarForm({
       }).unwrap();
       sweetAlert("success", "Calificación guardada.", "Listo");
     } catch (err) {
-      const detail = (err as { data?: { detail?: string } })?.data?.detail;
+      const data = (err as {
+        data?: { detail?: string; calificacion?: string[] };
+      })?.data;
+      const detail = data?.detail ?? data?.calificacion?.[0];
       sweetAlert("error", detail ?? "No se pudo guardar la calificación.", "Error");
     }
   };
@@ -108,9 +162,7 @@ function EntregaRow({
   calificacionMaxima: string;
 }) {
   const [showCalificar, setShowCalificar] = useState(false);
-  const fileUrl = entrega.download_url
-    ? `${UPLOAD_HOST}${entrega.download_url}`
-    : null;
+  const totalArchivos = 1 + entrega.archivos_adicionales.length;
 
   return (
     <div className="border border-gray-200 rounded-lg p-3">
@@ -119,33 +171,39 @@ function EntregaRow({
           <FileText className="w-4 h-4 text-[#0056D2]" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-gray-900 truncate">
-            {entrega.estudiante_nombre ?? `Estudiante #${entrega.estudiante}`}
-          </p>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5">
-            {fileUrl ? (
-              <a
-                href={fileUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-[#0056D2] hover:underline"
-              >
-                <Download className="w-3 h-3" />
-                {entrega.original_name}
-              </a>
-            ) : (
-              <span className="text-xs text-gray-500">{entrega.original_name}</span>
-            )}
-            <span className="text-xs text-gray-400">
-              {formatBytes(entrega.size)}
-            </span>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-medium text-gray-900 truncate">
+              {entrega.estudiante_nombre ?? `Estudiante #${entrega.estudiante}`}
+            </p>
             {entrega.entregado_tarde && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full shrink-0">
                 <Clock className="w-3 h-3" />
                 Tarde
               </span>
             )}
           </div>
+          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+            <ArchivoChip
+              nombre={entrega.original_name}
+              tamano={formatBytes(entrega.size)}
+              downloadUrl={entrega.download_url}
+              previewUrl={entrega.preview_url}
+            />
+            {entrega.archivos_adicionales.map((a) => (
+              <ArchivoChip
+                key={a.id}
+                nombre={a.original_name}
+                tamano={a.size_formatted}
+                downloadUrl={a.download_url}
+                previewUrl={a.preview_url}
+              />
+            ))}
+          </div>
+          {totalArchivos > 1 && (
+            <p className="text-[10px] text-gray-400 mt-1">
+              {totalArchivos} archivos
+            </p>
+          )}
           {entrega.comentario && (
             <p className="text-xs text-gray-500 mt-1.5">{entrega.comentario}</p>
           )}

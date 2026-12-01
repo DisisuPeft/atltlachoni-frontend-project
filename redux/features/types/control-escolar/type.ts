@@ -629,7 +629,7 @@ export interface ActividadBody {
   calificacion_maxima?: number;
 }
 
-export interface EntregaActividad {
+export interface ArchivoAdicionalEntrega {
   id: number;
   original_name: string;
   mime_type: string;
@@ -638,6 +638,20 @@ export interface EntregaActividad {
   file_type: string;
   download_url: string | null;
   preview_url: string | null;
+  created_at: string;
+}
+
+export interface EntregaActividad {
+  id: number;
+  original_name: string;
+  mime_type: string;
+  size: number;
+  size_formatted: string;
+  file_type: string;
+  file_extension: string;
+  download_url: string | null;
+  preview_url: string | null;
+  archivos_adicionales: ArchivoAdicionalEntrega[];
   actividad: number;
   actividad_nombre: string;
   estudiante: number;
@@ -649,6 +663,7 @@ export interface EntregaActividad {
   calificado_por: number | null;
   calificado_en: string | null;
   esta_calificada: boolean;
+  created_at: string;
 }
 
 export interface InscripcionBody {
