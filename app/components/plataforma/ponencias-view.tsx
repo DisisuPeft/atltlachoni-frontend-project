@@ -13,6 +13,8 @@ import {
   Loader2,
   PlayCircle,
   X,
+  Search,
+  Clock,
 } from "lucide-react";
 
 const UPLOAD_HOST = process.env.NEXT_PUBLIC_UPLOAD_HOST;
@@ -37,6 +39,28 @@ function typeIcon(p: Ponencia, cls = "w-5 h-5 shrink-0") {
   if (p.file_type === "audio")
     return <Music className={`${cls} text-purple-500`} />;
   return <File className={`${cls} text-gray-400`} />;
+}
+
+const TIPO_BADGE_STYLES: Record<string, string> = {
+  masterclass: "bg-indigo-50 text-indigo-700",
+  webinar: "bg-emerald-50 text-emerald-700",
+};
+
+function tipoBadgeStyle(tipo: string) {
+  return TIPO_BADGE_STYLES[tipo.toLowerCase()] ?? "bg-blue-50 text-[#0056D2]";
+}
+
+function formatFechaEvento(iso: string | null) {
+  if (!iso) return null;
+  try {
+    return new Date(iso).toLocaleDateString("es-MX", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  } catch {
+    return iso;
+  }
 }
 
 // ── Viewer ─────────────────────────────────────────────────────────────────
@@ -161,35 +185,61 @@ function PonenciaCard({
   isSelected: boolean;
   onSelect: () => void;
 }) {
+  const fecha = formatFechaEvento(ponencia.fecha_evento);
+  const grabacionDisponible =
+    ponencia.file_type === "video" ? ponencia.hls_status === "ready" : true;
+
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className={`w-full text-left flex items-center gap-3 px-4 py-3 rounded-xl border transition-all ${
-        isSelected
-          ? "border-[#0056D2] bg-blue-50"
-          : "border-gray-200 hover:border-blue-300 hover:bg-gray-50"
+    <div
+      className={`rounded-2xl border bg-white overflow-hidden transition-all ${
+        isSelected ? "border-[#0056D2] ring-1 ring-[#0056D2]" : "border-gray-200"
       }`}
     >
-      <div
-        className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${isSelected ? "bg-blue-100" : "bg-gray-100"}`}
-      >
-        {typeIcon(ponencia, "w-4 h-4 shrink-0")}
+      {/* Cabecera visual (sin miniatura real: usamos el ícono del tipo de archivo) */}
+      <div className="h-32 bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+        {typeIcon(ponencia, "w-10 h-10")}
       </div>
-      <div className="flex-1 min-w-0">
-        <p
-          className={`text-sm font-medium truncate ${isSelected ? "text-[#0056D2]" : "text-gray-800"}`}
+
+      <div className="p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className={`text-xs font-semibold px-2.5 py-1 rounded-full capitalize ${tipoBadgeStyle(ponencia.tipo)}`}
+          >
+            {ponencia.tipo}
+          </span>
+        </div>
+
+        <h3 className="font-bold text-gray-900 leading-snug">{ponencia.titulo}</h3>
+
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
+          {fecha && (
+            <span className="inline-flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5" />
+              {fecha}
+            </span>
+          )}
+          {grabacionDisponible && (
+            <span className="inline-flex items-center gap-1 text-emerald-600">
+              <PlayCircle className="w-3.5 h-3.5" />
+              Grabación disponible
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onSelect}
+          className={`w-full flex items-center justify-center gap-1.5 text-sm font-medium py-2 rounded-lg transition-colors ${
+            isSelected
+              ? "bg-[#004BB5] text-white"
+              : "bg-[#0056D2] text-white hover:bg-[#004BB5]"
+          }`}
         >
-          {ponencia.titulo}
-        </p>
-        <p className="text-xs text-gray-400 mt-0.5 capitalize">
-          {ponencia.tipo} · {ponencia.size_formatted}
-        </p>
+          <PlayCircle className="w-4 h-4" />
+          {isSelected ? "Ocultar ponencia" : "Ver ponencia"}
+        </button>
       </div>
-      <PlayCircle
-        className={`w-5 h-5 shrink-0 ${isSelected ? "text-[#0056D2]" : "text-gray-300"}`}
-      />
-    </button>
+    </div>
   );
 }
 
@@ -197,17 +247,27 @@ function PonenciaCard({
 
 export default function PonenciasView() {
   const [filterTipo, setFilterTipo] = useState("");
+  const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Ponencia | null>(null);
 
   const { data, isLoading } = useGetPonenciasQuery(
     filterTipo ? { tipo: filterTipo } : undefined,
   );
+  // Lista sin filtrar por tipo, solo para armar los chips de filtro — si
+  // derivábamos los tipos disponibles de `data` (ya filtrado), los demás
+  // chips desaparecían en cuanto se elegía uno.
+  const { data: allData } = useGetPonenciasQuery(undefined);
 
-  const ponencias = useMemo(() => data?.results ?? [], [data?.results]);
+  const ponencias = useMemo(() => {
+    const results = data?.results ?? [];
+    if (!search.trim()) return results;
+    const q = search.trim().toLowerCase();
+    return results.filter((p) => p.titulo.toLowerCase().includes(q));
+  }, [data?.results, search]);
 
   const tipos = useMemo(
-    () => Array.from(new Set(ponencias.map((p) => p.tipo))).sort(),
-    [ponencias],
+    () => Array.from(new Set((allData?.results ?? []).map((p) => p.tipo))).sort(),
+    [allData?.results],
   );
 
   const handleSelect = (p: Ponencia) => {
@@ -219,14 +279,11 @@ export default function PonenciasView() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-8 space-y-6">
+    <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-8 space-y-6">
       <div>
-        <p className="text-xs font-semibold text-[#0056D2] uppercase tracking-wide">
-          Plataforma
-        </p>
-        <h1 className="text-xl font-bold text-gray-900 mt-0.5">Ponencias</h1>
+        <h1 className="text-2xl font-bold text-gray-900">Ponencias</h1>
         <p className="text-sm text-gray-500 mt-1">
-          Conferencias, webinars y material de apoyo
+          Masterclass y webinars para complementar tu formación
         </p>
       </div>
 
@@ -235,36 +292,49 @@ export default function PonenciasView() {
         <PonenciaViewer ponencia={selected} onClose={() => setSelected(null)} />
       )}
 
-      {/* Tipo filters */}
-      {tipos.length > 1 && (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setFilterTipo("")}
-            className={`text-xs px-3 py-1.5 rounded-full font-medium border transition-colors ${
-              filterTipo === ""
-                ? "bg-[#0056D2] text-white border-[#0056D2]"
-                : "bg-white text-gray-600 border-gray-200 hover:border-blue-400"
-            }`}
-          >
-            Todos
-          </button>
-          {tipos.map((t) => (
+      {/* Buscador + filtros */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar ponencia o tema"
+            className="w-full h-10 pl-10 pr-4 rounded-lg border border-gray-200 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#0056D2] focus:ring-1 focus:ring-[#0056D2]"
+          />
+        </div>
+
+        {tipos.length > 1 && (
+          <div className="flex flex-wrap gap-2">
             <button
-              key={t}
               type="button"
-              onClick={() => setFilterTipo(t === filterTipo ? "" : t)}
-              className={`text-xs px-3 py-1.5 rounded-full font-medium border transition-colors capitalize ${
-                filterTipo === t
+              onClick={() => setFilterTipo("")}
+              className={`text-xs px-3.5 py-2 rounded-full font-medium border transition-colors ${
+                filterTipo === ""
                   ? "bg-[#0056D2] text-white border-[#0056D2]"
                   : "bg-white text-gray-600 border-gray-200 hover:border-blue-400"
               }`}
             >
-              {t}
+              Todos
             </button>
-          ))}
-        </div>
-      )}
+            {tipos.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setFilterTipo(t === filterTipo ? "" : t)}
+                className={`text-xs px-3.5 py-2 rounded-full font-medium border transition-colors capitalize ${
+                  filterTipo === t
+                    ? "bg-[#0056D2] text-white border-[#0056D2]"
+                    : "bg-white text-gray-600 border-gray-200 hover:border-blue-400"
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* List */}
       {isLoading && (
@@ -282,7 +352,7 @@ export default function PonenciasView() {
       )}
 
       {!isLoading && ponencias.length > 0 && (
-        <div className="space-y-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {ponencias.map((p) => (
             <PonenciaCard
               key={p.id}

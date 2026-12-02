@@ -60,6 +60,12 @@ export type DepartamentoInfo = {
   };
 } | null;
 
+export type EstudianteInfo = {
+  ref: string;
+  matricula: string;
+  foto_url: string | null;
+} | null;
+
 export type User = {
   uuid: string;
   nombre_completo: string;
@@ -68,6 +74,7 @@ export type User = {
   permisos: string[];
   modulos_accesibles: Modulos[];
   departamento_info: DepartamentoInfo;
+  estudiante_info?: EstudianteInfo;
 };
 
 //3 meses de venta

@@ -1,10 +1,37 @@
 "use client";
 
+import { useRef } from "react";
+import Image from "next/image";
 import { useRetrieveUserQuery } from "@/redux/features/auth/authApiSlice";
-import { Loader2, Mail, Shield, Building2 } from "lucide-react";
+import { useSubirFotoEstudianteMutation } from "@/redux/features/control-escolar/credencialesApiSlice";
+import { Loader2, Mail, Building2, Camera } from "lucide-react";
+import { sweetAlert } from "@/sweetalert/sweetalerts";
 
 export default function PerfilView() {
   const { data: user, isLoading } = useRetrieveUserQuery();
+  const [subirFoto, { isLoading: subiendoFoto }] =
+    useSubirFotoEstudianteMutation();
+  const fotoInputRef = useRef<HTMLInputElement>(null);
+  const estudianteRef = user?.estudiante_info?.ref;
+  const fotoUrl = user?.estudiante_info?.foto_url;
+
+  const handleFotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !estudianteRef) return;
+    try {
+      const res = await subirFoto({
+        estudianteId: estudianteRef,
+        foto: file,
+      }).unwrap();
+      sweetAlert("success", res.detail ?? "Foto actualizada.", "Listo");
+    } catch (err) {
+      const data = (err as { data?: { detail?: string; foto?: string[] } })
+        ?.data;
+      const detail = data?.detail ?? data?.foto?.[0];
+      sweetAlert("error", detail ?? "No se pudo subir la foto.", "Error");
+    }
+  };
 
   if (isLoading) {
     return (
@@ -34,8 +61,61 @@ export default function PerfilView() {
 
       {/* Encabezado */}
       <div className="bg-white border border-gray-200 rounded-xl p-6 flex items-center gap-4">
-        <div className="w-16 h-16 rounded-full bg-[#0056D2] flex items-center justify-center text-white text-xl font-bold flex-shrink-0">
-          {user.nombre_completo?.[0]?.toUpperCase() ?? "?"}
+        <div className="relative w-16 h-16 flex-shrink-0 group">
+          <div className="w-16 h-16 rounded-full bg-[#0056D2] flex items-center justify-center text-white text-xl font-bold overflow-hidden">
+            {fotoUrl ? (
+              <Image
+                src={fotoUrl}
+                alt={user.nombre_completo}
+                width={64}
+                height={64}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              user.nombre_completo?.[0]?.toUpperCase() ?? "?"
+            )}
+          </div>
+          {estudianteRef && (
+            <>
+              {/* Overlay completo al pasar el mouse */}
+              <button
+                type="button"
+                onClick={() => fotoInputRef.current?.click()}
+                disabled={subiendoFoto}
+                title="Subir foto de perfil"
+                className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-100"
+              >
+                {subiendoFoto ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <Camera className="w-5 h-5" />
+                )}
+              </button>
+              {/* Badge siempre visible: sin esto, la acción es invisible en
+                  touch (no hay hover) y poco descubrible en desktop. */}
+              <button
+                type="button"
+                onClick={() => fotoInputRef.current?.click()}
+                disabled={subiendoFoto}
+                title="Subir foto de perfil"
+                aria-label="Subir foto de perfil"
+                className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#0056D2] text-white shadow-sm transition-colors hover:bg-[#004BB5] disabled:opacity-60"
+              >
+                {subiendoFoto ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Camera className="h-3 w-3" />
+                )}
+              </button>
+              <input
+                ref={fotoInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={handleFotoChange}
+              />
+            </>
+          )}
         </div>
         <div className="min-w-0">
           <p className="text-lg font-semibold text-gray-900 truncate">
@@ -45,29 +125,12 @@ export default function PerfilView() {
             <Mail className="w-3.5 h-3.5 flex-shrink-0" />
             <span className="truncate">{user.email}</span>
           </div>
+          {estudianteRef && (
+            <p className="text-xs text-gray-400 mt-1">
+              Matrícula: {user.estudiante_info?.matricula}
+            </p>
+          )}
         </div>
-      </div>
-
-      {/* Roles */}
-      <div className="bg-white border border-gray-200 rounded-xl p-6">
-        <div className="flex items-center gap-2 mb-3">
-          <Shield className="w-4 h-4 text-gray-400" />
-          <h2 className="text-sm font-semibold text-gray-900">Roles</h2>
-        </div>
-        {user.roles_list?.length ? (
-          <div className="flex flex-wrap gap-2">
-            {user.roles_list.map((rol) => (
-              <span
-                key={rol.id}
-                className="text-xs font-medium px-3 py-1 rounded-full bg-blue-50 text-[#0056D2]"
-              >
-                {rol.nombre}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-gray-400">Sin roles asignados</p>
-        )}
       </div>
 
       {/* Departamento / instituto */}

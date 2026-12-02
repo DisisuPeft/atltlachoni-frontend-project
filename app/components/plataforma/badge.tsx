@@ -1,28 +1,102 @@
-// import Link from "next/link";
+"use client";
+
+import { useRef, useState, useEffect } from "react";
+import { Bell } from "lucide-react";
+import {
+  useGetNotificationsQuery,
+  useGetUnreadNotificationsCountQuery,
+  useMarkNotificationReadMutation,
+} from "@/redux/features/notifications/notificationsApiSlice";
+
+function formatFecha(iso: string) {
+  try {
+    return new Date(iso).toLocaleString("es-MX", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
 
 export default function Badge() {
+  const [isOpen, setIsOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const { data: unread } = useGetUnreadNotificationsCountQuery();
+  const { data: notificaciones } = useGetNotificationsQuery(undefined, {
+    skip: !isOpen,
+  });
+  const [marcarLeido] = useMarkNotificationReadMutation();
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    }
+    if (isOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+      return () => document.removeEventListener("mousedown", handleClickOutside);
+    }
+  }, [isOpen]);
+
+  const hasUnread = (unread?.count ?? 0) > 0;
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-1">
-      <div className="flex justify-between h-16 items-center">
-        <div className="flex items-center gap-4">
-          <button className="p-2 text-gray-500 hover:text-gray-700 relative cursor-pointer">
-            <svg
-              className="w-6 h-6"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-              />
-            </svg>
-            <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
-          </button>
+    <div className="relative" ref={menuRef}>
+      <button
+        type="button"
+        onClick={() => setIsOpen((v) => !v)}
+        className="p-2 text-gray-500 hover:text-gray-700 relative cursor-pointer rounded-lg hover:bg-gray-50 transition-colors"
+        aria-label="Notificaciones"
+      >
+        <Bell className="w-5 h-5" />
+        {hasUnread && (
+          <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full" />
+        )}
+      </button>
+
+      {isOpen && (
+        <div className="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
+          <div className="px-4 py-2.5 border-b border-gray-100">
+            <p className="text-sm font-semibold text-gray-900">Notificaciones</p>
+          </div>
+
+          <div className="max-h-80 overflow-y-auto">
+            {!notificaciones?.results?.length ? (
+              <p className="px-4 py-6 text-center text-sm text-gray-400">
+                Sin notificaciones
+              </p>
+            ) : (
+              notificaciones.results.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => {
+                    if (!n.leido) marcarLeido(n.id);
+                  }}
+                  className={`w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-gray-50 ${
+                    n.leido ? "text-gray-500" : "text-gray-800 bg-blue-50/40"
+                  }`}
+                >
+                  <p className="font-medium truncate">
+                    Nuevo lead: {n.nombre_lead}
+                  </p>
+                  {n.diplomado && (
+                    <p className="text-xs text-gray-400 truncate">{n.diplomado}</p>
+                  )}
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    {formatFecha(n.creado_en)}
+                  </p>
+                </button>
+              ))
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

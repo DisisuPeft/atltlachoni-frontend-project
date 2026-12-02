@@ -32,7 +32,7 @@ export function FiltrosMateriales({
   return (
     <section className="space-y-2" aria-label="Filtros de contenido">
       {modulos && onModulo && modulos.length > 1 && (
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => onModulo("todos")}
@@ -54,7 +54,7 @@ export function FiltrosMateriales({
           ))}
         </div>
       )}
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="flex flex-wrap gap-2">
         {TIPOS_FILTRO.map((t) => (
           <button
             key={t.key}

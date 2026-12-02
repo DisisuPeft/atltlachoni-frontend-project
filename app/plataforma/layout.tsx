@@ -11,11 +11,11 @@ export default function Layout({ children }: Children) {
   const allowedRoles = ["Estudiante", "Docente", "Guest"];
   return (
     <RequireAuth allowedRoles={allowedRoles}>
-      <div className="h-screen bg-white flex flex-col">
-        <Navbar />
-        <div className="flex flex-1 overflow-hidden">
-          <PlataformaEducativa />
-          <main id="plataforma-main" className="flex-1 overflow-auto md:ml-64 pb-16 md:pb-0">
+      <div className="h-screen bg-gray-50 flex">
+        <PlataformaEducativa />
+        <div className="flex-1 flex flex-col overflow-hidden md:ml-64">
+          <Navbar />
+          <main id="plataforma-main" className="flex-1 overflow-auto pb-16 md:pb-0">
             {children}
           </main>
         </div>

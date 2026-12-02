@@ -101,6 +101,7 @@ const credencialesApiSlice = apiSlice.injectEndpoints({
       },
       invalidatesTags: (_r, _e, { estudianteId }) => [
         { type: "Estudiantes" as const, id: estudianteId },
+        { type: "Users" as const, id: "ME" },
       ],
     }),
 
