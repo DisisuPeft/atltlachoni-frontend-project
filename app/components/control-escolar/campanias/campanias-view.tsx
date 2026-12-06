@@ -1,7 +1,6 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/app/utils/data-table";
 import { Campania } from "@/redux/features/types/control-escolar/type";
@@ -12,7 +11,7 @@ import {
 } from "@/redux/features/control-escolar/campaniasApiSlice";
 import { useRetrieveUserQuery } from "@/redux/features/auth/authApiSlice";
 import { formatCurrency } from "@/lib/format-currency";
-import { Loader2, Megaphone, Settings2, Pencil } from "lucide-react";
+import { Loader2, Megaphone } from "lucide-react";
 import Swal from "sweetalert2";
 
 // ── Status toggle ─────────────────────────────────────────────────────
@@ -101,6 +100,7 @@ function StatusToggle({
 // ── Main view ─────────────────────────────────────────────────────────
 
 export default function CampaniasView() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const page = Number(searchParams.get("page") ?? "1");
   const search = searchParams.get("search") ?? "";
@@ -109,10 +109,6 @@ export default function CampaniasView() {
 
   const { data: user } = useRetrieveUserQuery();
   const instituto = user?.departamento_info?.instituto.id;
-  const canEdit =
-    user?.roles_list?.some((r) =>
-      ["Administrador", "Tutor"].includes(r.nombre),
-    ) ?? false;
 
   // El status se filtra del lado del backend (paginado) — filtrar aquí en
   // cliente rompía la paginación, porque solo se filtraba lo que ya había
@@ -204,30 +200,8 @@ export default function CampaniasView() {
       id: "status",
       header: "Estado",
       cell: ({ row }) => (
-        <StatusToggle campania={row.original} onRefetch={refetch} />
-      ),
-    },
-    {
-      id: "acciones",
-      header: "",
-      cell: ({ row }) => (
-        <div className="flex items-center gap-1 justify-end">
-          {canEdit && (
-            <Link
-              href={`/dashboard/control-escolar/campanias/${row.original.id}/edit${ref ? `?ref=${ref}` : ""}`}
-              title="Editar campaña"
-              className="inline-flex items-center gap-1.5 p-2 rounded-lg text-gray-400 hover:text-[#0056D2] hover:bg-[#F0F6FF] transition-colors"
-            >
-              <Pencil className="w-4 h-4" />
-            </Link>
-          )}
-          <Link
-            href={`/dashboard/control-escolar/campanias/${row.original.id}${ref ? `?ref=${ref}` : ""}`}
-            title="Anuncios de Meta Ads"
-            className="inline-flex items-center gap-1.5 p-2 rounded-lg text-gray-400 hover:text-[#0056D2] hover:bg-[#F0F6FF] transition-colors"
-          >
-            <Settings2 className="w-4 h-4" />
-          </Link>
+        <div onClick={(e) => e.stopPropagation()}>
+          <StatusToggle campania={row.original} onRefetch={refetch} />
         </div>
       ),
     },
@@ -267,6 +241,11 @@ export default function CampaniasView() {
         data={results}
         isLoading={isLoading}
         count={campanias?.count ?? 0}
+        onRowClick={(c) =>
+          router.push(
+            `/dashboard/control-escolar/campanias/${c.id}${ref ? `?ref=${ref}` : ""}`,
+          )
+        }
         filters={[
           {
             type: "search",

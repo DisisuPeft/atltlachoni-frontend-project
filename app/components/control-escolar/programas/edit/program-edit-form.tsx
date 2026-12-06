@@ -59,20 +59,22 @@ export default function EditProgramaPage({ uuid }: Props) {
 
   return (
     <div className="p-4 md:p-6 lg:p-8">
-      <div className="max-w-5xl mx-auto">
+      {/* Materiales necesita las 3 columnas completas; las demás pestañas
+          son formularios que se leen mejor en una columna más angosta. */}
+      <div className={activeTab === "materiales" ? "max-w-[1600px] mx-auto" : "max-w-5xl mx-auto"}>
         {/* Tabs */}
-        <div className="bg-white border border-gray-200 rounded-t-lg border-b-0">
+        <div className="bg-white border border-gray-200 rounded-t-lg border-b-0 shadow-sm">
           <div className="flex items-center justify-between px-6 border-b border-gray-200">
-            <nav className="-mb-px flex gap-1">
+            <nav className="-mb-px flex gap-1 overflow-x-auto">
               {(["programa", "materiales", "actividades", "clases", "evaluaciones", "comunidad"] as Tab[]).map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => setActiveTab(tab)}
-                  className={`whitespace-nowrap py-4 px-4 text-sm font-medium border-b-2 transition-colors focus:outline-none ${
+                  className={`whitespace-nowrap py-4 px-4 text-sm font-medium border-b-[2.5px] rounded-t-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
                     activeTab === tab
-                      ? "border-blue-600 text-blue-600"
-                      : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+                      ? "border-blue-600 text-blue-600 bg-blue-600/[0.04]"
+                      : "border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50 hover:border-gray-300"
                   }`}
                 >
                   {TAB_LABELS[tab]}
@@ -89,7 +91,7 @@ export default function EditProgramaPage({ uuid }: Props) {
 
         {/* Tab: Materiales */}
         {activeTab === "materiales" && (
-          <div className="bg-white border border-gray-200 border-t-0 rounded-b-lg p-6">
+          <div className="bg-white border border-gray-200 border-t-0 rounded-b-lg shadow-sm p-6">
             <ProgramMaterialesTab programaId={uuid} />
             {/* <div>Materiales</div>. */}
           </div>
@@ -97,21 +99,21 @@ export default function EditProgramaPage({ uuid }: Props) {
 
         {/* Tab: Actividades */}
         {activeTab === "actividades" && (
-          <div className="bg-white border border-gray-200 border-t-0 rounded-b-lg p-6">
+          <div className="bg-white border border-gray-200 border-t-0 rounded-b-lg shadow-sm p-6">
             <ProgramActividadesTab programaId={uuid} />
           </div>
         )}
 
         {/* Tab: Clases en Vivo */}
         {activeTab === "clases" && (
-          <div className="bg-white border border-gray-200 border-t-0 rounded-b-lg p-6">
+          <div className="bg-white border border-gray-200 border-t-0 rounded-b-lg shadow-sm p-6">
             <ProgramEnlacesTab programaId={uuid} />
           </div>
         )}
 
         {/* Tab: Evaluaciones */}
         {activeTab === "evaluaciones" && programa?.id && (
-          <div className="bg-white border border-gray-200 border-t-0 rounded-b-lg p-6">
+          <div className="bg-white border border-gray-200 border-t-0 rounded-b-lg shadow-sm p-6">
             <ProgramEvaluacionesTab
               programaNumericId={programa.id}
               campaniaId={campania?.id}
@@ -121,7 +123,7 @@ export default function EditProgramaPage({ uuid }: Props) {
 
         {/* Tab: Comunidad */}
         {activeTab === "comunidad" && (
-          <div className="bg-white border border-gray-200 border-t-0 rounded-b-lg p-6">
+          <div className="bg-white border border-gray-200 border-t-0 rounded-b-lg shadow-sm p-6">
             <ComentariosView diplomadoId={uuid} />
           </div>
         )}

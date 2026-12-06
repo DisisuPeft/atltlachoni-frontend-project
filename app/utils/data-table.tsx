@@ -16,13 +16,13 @@ const DEFAULT_PAGE_SIZE = 10;
 
 export function StatusBadge({ status }: { status: number }) {
   return status === 1 ? (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200">
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200">
       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
       Activo
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-700 ring-1 ring-red-200">
-      <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-500 ring-1 ring-inset ring-gray-200">
+      <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
       Inactivo
     </span>
   );
@@ -49,15 +49,18 @@ export function TablePagination({
   );
 
   return (
-    <div className="flex items-center justify-between px-6 py-3 border-t border-gray-100">
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-6 py-3.5 border-t border-gray-100 bg-gray-50/40">
       <p className="text-xs text-gray-500">
-        Página {page} de {totalPages} · {count} registros
+        Página <span className="font-medium text-gray-700">{page}</span> de{" "}
+        <span className="font-medium text-gray-700">{totalPages}</span> ·{" "}
+        {count} {count === 1 ? "registro" : "registros"}
       </p>
       <div className="flex items-center gap-1">
         <button
           onClick={() => onPage(page - 1)}
           disabled={page === 1}
-          className="p-1.5 rounded-md hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          title="Anterior"
+          className="p-1.5 rounded-md border border-gray-200 bg-white hover:bg-gray-100 hover:border-gray-300 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white transition-colors"
         >
           <ChevronLeft className="w-4 h-4 text-gray-600" />
         </button>
@@ -71,7 +74,7 @@ export function TablePagination({
               onClick={() => onPage(p)}
               className={`min-w-[32px] h-8 px-2 rounded-md text-xs font-medium transition-colors ${
                 p === page
-                  ? "bg-[#0056D2] text-white"
+                  ? "bg-[#0056D2] text-white shadow-sm"
                   : "text-gray-600 hover:bg-gray-100"
               }`}
             >
@@ -83,7 +86,8 @@ export function TablePagination({
         <button
           onClick={() => onPage(page + 1)}
           disabled={page === totalPages}
-          className="p-1.5 rounded-md hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          title="Siguiente"
+          className="p-1.5 rounded-md border border-gray-200 bg-white hover:bg-gray-100 hover:border-gray-300 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white transition-colors"
         >
           <ChevronRight className="w-4 h-4 text-gray-600" />
         </button>
@@ -123,6 +127,8 @@ export interface DataTableProps<T> {
   /** Controlled page — bypasses URL-based pagination when provided */
   controlledPage?: number;
   onPageChange?: (p: number) => void;
+  /** Cuando se da, toda la fila abre el registro (sin botón "ver" aparte). */
+  onRowClick?: (row: T) => void;
 }
 
 export function DataTable<T>({
@@ -135,6 +141,7 @@ export function DataTable<T>({
   emptyIcon: EmptyIcon,
   emptyMessage = "No se encontraron resultados",
   controlledPage,
+  onRowClick,
   onPageChange,
 }: DataTableProps<T>) {
   const router = useRouter();
@@ -164,10 +171,10 @@ export function DataTable<T>({
   });
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
       {/* Filters */}
       {filters && filters.length > 0 && (
-        <div className="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row gap-3">
+        <div className="px-6 py-4 border-b border-gray-100 bg-gray-50/30 flex flex-col sm:flex-row gap-3">
           {filters.map((filter) => {
             if (filter.type === "search") {
               return (
@@ -179,7 +186,7 @@ export function DataTable<T>({
                     onChange={(e) =>
                       setParam({ [filter.key]: e.target.value })
                     }
-                    className="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:border-[#0056D2] placeholder:text-gray-400"
+                    className="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-[#0056D2] focus:ring-1 focus:ring-[#0056D2]/30 placeholder:text-gray-400 transition-shadow"
                   />
                   <svg
                     className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"
@@ -207,7 +214,7 @@ export function DataTable<T>({
                   onChange={(e) =>
                     setParam({ [filter.key]: e.target.value })
                   }
-                  className="text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:border-[#0056D2] text-gray-600"
+                  className="text-sm border border-gray-200 rounded-lg bg-white px-3 py-2 focus:outline-none focus:border-[#0056D2] focus:ring-1 focus:ring-[#0056D2]/30 text-gray-600 transition-shadow"
                 >
                   {filter.options?.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -225,14 +232,14 @@ export function DataTable<T>({
 
       {/* Table */}
       <div className="overflow-x-auto">
-        <table className="w-full">
+        <table className="w-full border-collapse">
           <thead>
-            <tr className="border-b border-gray-100 bg-gray-50/50">
+            <tr className="border-b border-gray-200 bg-gray-50/70">
               {table.getHeaderGroups().map((hg) =>
                 hg.headers.map((header) => (
                   <th
                     key={header.id}
-                    className="px-6 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider"
+                    className="px-6 py-3.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap"
                   >
                     {header.isPlaceholder
                       ? null
@@ -251,7 +258,10 @@ export function DataTable<T>({
                 <tr key={i} className="border-b border-gray-100">
                   {columns.map((_, j) => (
                     <td key={j} className="px-6 py-4">
-                      <div className="h-4 bg-gray-100 rounded animate-pulse" />
+                      <div
+                        className="h-4 bg-gray-100 rounded animate-pulse"
+                        style={{ animationDelay: `${i * 40}ms` }}
+                      />
                     </td>
                   ))}
                 </tr>
@@ -259,9 +269,11 @@ export function DataTable<T>({
 
             {!isLoading && data.length === 0 && (
               <tr>
-                <td colSpan={columns.length} className="px-6 py-16 text-center">
+                <td colSpan={columns.length} className="px-6 py-20 text-center">
                   {EmptyIcon && (
-                    <EmptyIcon className="w-10 h-10 text-gray-300 mx-auto mb-3" />
+                    <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gray-50 mb-3">
+                      <EmptyIcon className="w-7 h-7 text-gray-300" />
+                    </div>
                   )}
                   <p className="text-sm font-medium text-gray-500">
                     {emptyMessage}
@@ -274,10 +286,30 @@ export function DataTable<T>({
               table.getRowModel().rows.map((row) => (
                 <tr
                   key={row.id}
-                  className="group border-b border-gray-100 hover:bg-gray-50/80 transition-colors last:border-0"
+                  onClick={
+                    onRowClick ? () => onRowClick(row.original) : undefined
+                  }
+                  role={onRowClick ? "button" : undefined}
+                  tabIndex={onRowClick ? 0 : undefined}
+                  onKeyDown={
+                    onRowClick
+                      ? (e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            onRowClick(row.original);
+                          }
+                        }
+                      : undefined
+                  }
+                  className={`group border-b border-gray-100 hover:bg-[#0056D2]/[0.03] transition-colors last:border-0 ${
+                    onRowClick ? "cursor-pointer" : ""
+                  }`}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-6 py-4 text-sm text-gray-700">
+                    <td
+                      key={cell.id}
+                      className="px-6 py-4 text-sm text-gray-700 align-middle"
+                    >
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext(),

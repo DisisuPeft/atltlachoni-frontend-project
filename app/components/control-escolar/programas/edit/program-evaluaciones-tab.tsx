@@ -1180,22 +1180,25 @@ export function ResultadosExamenPanel({ examenId }: { examenId: number }) {
   return (
     <div className="border-t border-gray-100 pt-3">
       <p className="mb-2 text-xs font-semibold text-gray-600">Resultados</p>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+      <div className="overflow-x-auto rounded-lg border border-gray-200">
+        <table className="w-full text-sm border-collapse">
           <thead>
-            <tr className="text-left text-xs text-gray-400">
-              <th className="py-1.5 pr-3 font-medium">Alumno</th>
-              <th className="py-1.5 pr-3 font-medium">Calificación</th>
-              <th className="py-1.5 pr-3 font-medium">Estado</th>
-              <th className="py-1.5 font-medium" />
+            <tr className="text-left text-[11px] text-gray-500 uppercase tracking-wider bg-gray-50/70 border-b border-gray-200">
+              <th className="py-2.5 px-3 font-semibold">Alumno</th>
+              <th className="py-2.5 px-3 font-semibold">Calificación</th>
+              <th className="py-2.5 px-3 font-semibold">Estado</th>
+              <th className="py-2.5 px-3 font-semibold" />
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {resultados.map((resultado) => {
               const aprobado = Number(resultado.calificacion) >= 60;
               return (
-                <tr key={resultado.id}>
-                  <td className="py-2 pr-3 text-gray-800">
+                <tr
+                  key={resultado.id}
+                  className="hover:bg-[#0056D2]/[0.03] transition-colors"
+                >
+                  <td className="py-2.5 px-3 text-gray-800">
                     {resultado.estudiante_nombre}
                     {resultado.intento > 1 && (
                       <span className="ml-1.5 text-xs text-gray-400">
@@ -1203,7 +1206,7 @@ export function ResultadosExamenPanel({ examenId }: { examenId: number }) {
                       </span>
                     )}
                   </td>
-                  <td className="py-2 pr-3">
+                  <td className="py-2.5 px-3">
                     {resultado.pendiente_revision ? (
                       <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
                         En revisión
@@ -1216,7 +1219,7 @@ export function ResultadosExamenPanel({ examenId }: { examenId: number }) {
                       </span>
                     )}
                   </td>
-                  <td className="py-2 pr-3">
+                  <td className="py-2.5 px-3">
                     {resultado.pendiente_revision ? (
                       <span className="text-xs text-amber-700">Pendiente</span>
                     ) : (
@@ -1227,7 +1230,7 @@ export function ResultadosExamenPanel({ examenId }: { examenId: number }) {
                       </span>
                     )}
                   </td>
-                  <td className="py-2">
+                  <td className="py-2.5 px-3">
                     <DescargarResultadoPdfButton
                       examenId={examenId}
                       estudianteId={resultado.estudiante}

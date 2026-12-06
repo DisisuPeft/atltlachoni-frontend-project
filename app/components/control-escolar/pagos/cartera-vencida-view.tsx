@@ -57,9 +57,9 @@ function KpiCard({
   color: string;
 }) {
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-5 flex items-center gap-4">
+    <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-5 flex items-center gap-4 hover:shadow-md transition-shadow">
       <div
-        className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${color}`}
+        className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${color}`}
       >
         <Icon className="w-5 h-5" />
       </div>
@@ -125,7 +125,7 @@ export default function CarteraVencidaView() {
   };
 
   const selectCls =
-    "text-sm px-3 py-2 border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-[#0056D2] focus:ring-1 focus:ring-[#0056D2]";
+    "text-sm px-3 py-2 border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-[#0056D2] focus:ring-1 focus:ring-[#0056D2]/30 transition-shadow";
 
   if (status === 403) {
     return (
@@ -176,7 +176,7 @@ export default function CarteraVencidaView() {
       </div>
 
       {/* Filtros */}
-      <div className="bg-white border border-gray-200 rounded-xl p-4 flex flex-wrap items-center gap-3">
+      <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-4 flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
           <input
@@ -260,37 +260,45 @@ export default function CarteraVencidaView() {
       )}
 
       {/* Tabla */}
-      <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+      <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
         {isLoading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-gray-400">
             <Loader2 className="w-5 h-5 animate-spin" />
             <span className="text-sm">Cargando cartera vencida…</span>
           </div>
         ) : error ? (
-          <div className="flex flex-col items-center gap-2 py-16 text-gray-400">
-            <AlertCircle className="w-8 h-8 text-red-300" />
-            <p className="text-sm">No se pudo cargar la cartera vencida.</p>
+          <div className="flex flex-col items-center gap-2 py-20 text-gray-400">
+            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-red-50 mb-1">
+              <AlertCircle className="w-7 h-7 text-red-300" />
+            </div>
+            <p className="text-sm font-medium text-gray-500">
+              No se pudo cargar la cartera vencida.
+            </p>
           </div>
         ) : pagos.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 py-16 text-gray-400">
-            <DollarSign className="w-8 h-8" />
-            <p className="text-sm">No hay pagos vencidos con estos filtros.</p>
+          <div className="flex flex-col items-center gap-2 py-20 text-gray-400">
+            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gray-50 mb-1">
+              <DollarSign className="w-7 h-7 text-gray-300" />
+            </div>
+            <p className="text-sm font-medium text-gray-500">
+              No hay pagos vencidos con estos filtros.
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 text-xs text-gray-500 uppercase tracking-wide">
+            <table className="w-full text-sm border-collapse">
+              <thead className="bg-gray-50/70 text-[11px] text-gray-500 uppercase tracking-wider border-b border-gray-200">
                 <tr>
-                  <th className="px-4 py-3 text-left font-medium">Alumno</th>
-                  <th className="px-4 py-3 text-left font-medium">Programa</th>
-                  <th className="px-4 py-3 text-left font-medium">Concepto</th>
-                  <th className="px-4 py-3 text-right font-medium">Monto</th>
-                  <th className="px-4 py-3 text-left font-medium">Venció</th>
-                  <th className="px-4 py-3 text-left font-medium">Atraso</th>
-                  <th className="px-4 py-3 text-right font-medium">
+                  <th className="px-4 py-3.5 text-left font-semibold">Alumno</th>
+                  <th className="px-4 py-3.5 text-left font-semibold">Programa</th>
+                  <th className="px-4 py-3.5 text-left font-semibold">Concepto</th>
+                  <th className="px-4 py-3.5 text-right font-semibold">Monto</th>
+                  <th className="px-4 py-3.5 text-left font-semibold">Venció</th>
+                  <th className="px-4 py-3.5 text-left font-semibold">Atraso</th>
+                  <th className="px-4 py-3.5 text-right font-semibold">
                     Saldo inscripción
                   </th>
-                  <th className="px-2 py-3" />
+                  <th className="px-2 py-3.5" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -301,7 +309,7 @@ export default function CarteraVencidaView() {
                   <tr
                     key={p.pago_id}
                     onClick={() => abrirEstadoCuenta(p.estudiante_ref)}
-                    className={`cursor-pointer hover:bg-gray-50 transition-colors ${inactivo ? "bg-gray-50/60 text-gray-500" : ""}`}
+                    className={`cursor-pointer hover:bg-[#0056D2]/[0.03] transition-colors ${inactivo ? "bg-gray-50/60 text-gray-500" : ""}`}
                     title="Ver estado de cuenta del alumno"
                   >
                     <td className="px-4 py-3">

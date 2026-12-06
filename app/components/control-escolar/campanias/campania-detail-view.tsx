@@ -6,6 +6,7 @@ import { useGetCampaniaByIdQuery } from "@/redux/features/control-escolar/campan
 import { useRetrieveUserQuery } from "@/redux/features/auth/authApiSlice";
 import { formatCurrency } from "@/lib/format-currency";
 import CampaniaAnunciosMetaTab from "./campania-anuncios-meta-tab";
+import CampaniaCursoGratisTab from "./campania-curso-gratis-tab";
 import { ArrowLeft, Loader2, Pencil } from "lucide-react";
 
 interface Props {
@@ -137,6 +138,21 @@ export default function CampaniaDetailView({ id }: Props) {
         </p>
         <CampaniaAnunciosMetaTab campaniaId={campania.id} />
       </div>
+
+      {/* Curso gratis */}
+      {canEdit && (
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <h2 className="text-sm font-semibold text-gray-900 mb-1">
+            Esquema gratis
+          </h2>
+          <p className="text-xs text-gray-400 mb-4">
+            Genera links de autoregistro para que un prospecto acceda
+            gratuitamente al programa de esta campaña, sin necesidad de
+            cuenta ni login previo.
+          </p>
+          <CampaniaCursoGratisTab campaniaId={campania.id} />
+        </div>
+      )}
     </div>
   );
 }

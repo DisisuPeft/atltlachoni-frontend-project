@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useMemo, useCallback, useRef } from "react";
-import { useDeleteMaterialMutation } from "@/redux/features/control-escolar/alumnosApiSlice";
+import { useState, useCallback, useMemo, useRef, useEffect } from "react";
+import {
+  useDeleteMaterialMutation,
+  useUpdateMaterialMutation,
+} from "@/redux/features/control-escolar/alumnosApiSlice";
 import { useMaterialUpload } from "@/hooks";
 import {
-  // type ModuloEducativoForm,
   type Material,
   type Campania,
-  ModuloMaterial,
+  type TipoRecurso,
 } from "@/redux/features/types/control-escolar/type";
 import {
   Film,
@@ -21,13 +23,17 @@ import {
   Upload,
   AlertCircle,
   Check,
-  FolderOpen,
   X,
+  Eye,
+  Pencil,
 } from "lucide-react";
 import { sweetAlert } from "@/sweetalert/sweetalerts";
 import { Modal } from "@/app/components/common/modal";
 import { useRetrieveCampaniasQuery } from "@/redux/features/control-escolar/campaniasApiSlice";
-import { useModulosProgramaQuery } from "@/redux/features/control-escolar/programasApiSlice";
+import {
+  useModulosProgramaQuery,
+  useRetrieveProgramaQuery,
+} from "@/redux/features/control-escolar/programasApiSlice";
 import MaterialPreviewModal from "@/app/components/control-escolar/materiales/material-preview-modal";
 import { isMaterialVisible } from "@/app/utils/plataforma/materiales";
 
@@ -71,25 +77,50 @@ const TYPE_META: Record<
   },
 };
 
+const TIPO_RECURSO_LABELS: Record<TipoRecurso, string> = {
+  video: "Grabación",
+  lectura: "Lectura",
+  documento: "Documento",
+  audio: "Audio",
+  link: "Enlace",
+  otro: "Otro",
+};
+
+const TIPO_RECURSO_OPTIONS: { value: TipoRecurso; label: string }[] = [
+  { value: "video", label: "Grabación" },
+  { value: "lectura", label: "Lectura" },
+  { value: "documento", label: "Documento" },
+  { value: "audio", label: "Audio" },
+  { value: "link", label: "Enlace" },
+  { value: "otro", label: "Otro" },
+];
+
 function fileIcon(fileType: string) {
   return (
     TYPE_META[fileType]?.icon ?? <File className="w-4 h-4 text-gray-400" />
   );
 }
-function typeBadge(fileType: string) {
-  const meta = TYPE_META[fileType];
-  return (
-    <span
-      className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-        meta?.color ?? "bg-gray-100 text-gray-500"
-      }`}
-    >
-      {meta?.label ?? fileType}
-    </span>
-  );
+
+// Para el tipo que ve el admin en la tabla: si el recurso ya trae un
+// `tipo_recurso` elegido a mano, lo mostramos (ej. "Grabación"); si no,
+// caemos al tipo de archivo detectado automáticamente (ej. "PDF").
+function tipoLabel(material: Material) {
+  if (material.tipo_recurso) return TIPO_RECURSO_LABELS[material.tipo_recurso];
+  return TYPE_META[material.file_type]?.label ?? material.file_type;
 }
 
-// ── Inline uploader per section ────────────────────────────────────────────
+// `publicado`/`obligatorio` son campos nuevos — los materiales subidos antes
+// de que existieran no traen el campo. Los tratamos como ya publicados y
+// obligatorios (el estado real que tenían antes de esta función) en vez de
+// asumir "borrador", que los ocultaría de golpe sin que nadie lo decidiera.
+function estaPublicado(material: Material) {
+  return material.publicado ?? true;
+}
+function esObligatorio(material: Material) {
+  return material.obligatorio ?? true;
+}
+
+// ── Subida de material ──────────────────────────────────────────────────────
 
 const TIPOS_ACEPTADOS = [
   "video/*",
@@ -104,6 +135,7 @@ interface SectionUploaderProps {
   programaId: string;
   campaniaId?: number | string;
   moduloId?: number;
+  submoduloId?: number;
   onSuccess: () => void;
 }
 
@@ -111,6 +143,7 @@ function SectionUploader({
   programaId,
   campaniaId,
   moduloId,
+  submoduloId,
   onSuccess,
 }: SectionUploaderProps) {
   const { upload, isUploading, progress, isSuccess, error, reset } =
@@ -146,6 +179,7 @@ function SectionUploader({
       programa: programaId,
       campania: campaniaId,
       modulo: moduloId,
+      submodulo: submoduloId,
     });
     setFile(null);
     onSuccess();
@@ -251,104 +285,272 @@ function SectionUploader({
   );
 }
 
-// ── Material row ───────────────────────────────────────────────────────────
+// ── Árbol de módulos y clases (columna izquierda) ───────────────────────────
 
-function MaterialRow({
-  material,
-  onDelete,
-  onPreview,
-  showCampania = false,
+interface SubmoduloOpt {
+  id: number;
+  titulo: string;
+}
+
+interface ModuloTreeEntry {
+  modulo_id: number;
+  modulo_nombre: string;
+  submodulos: SubmoduloOpt[];
+  total: number;
+}
+
+function ModuloTreeItem({
+  entry,
+  index,
+  selected,
+  onSelect,
 }: {
-  material: Material;
-  onDelete: (id: number) => void;
-  onPreview: (material: Material) => void;
-  showCampania?: boolean;
+  entry: ModuloTreeEntry;
+  index: number;
+  selected: { moduloId: number; submoduloId: number | null } | null;
+  onSelect: (moduloId: number, submoduloId: number | null) => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
+  const [open, setOpen] = useState(true);
+  const hasClases = entry.submodulos.length > 0;
+  const moduloActivo = selected?.moduloId === entry.modulo_id;
 
   return (
-    <div className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50 group">
+    <div>
       <button
         type="button"
-        onClick={() => onPreview(material)}
-        className="flex items-center gap-3 flex-1 min-w-0 text-left"
-        title={`Ver ${material.original_name}`}
+        onClick={() => {
+          if (hasClases) setOpen((o) => !o);
+          onSelect(entry.modulo_id, null);
+        }}
+        className={`w-full flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-left transition-colors ${
+          moduloActivo && selected?.submoduloId === null
+            ? "bg-blue-50 text-[#0056D2]"
+            : "text-gray-700 hover:bg-gray-50"
+        }`}
       >
-        <span className="shrink-0">{fileIcon(material.file_type)}</span>
-        <span className="flex-1 text-sm text-gray-800 truncate min-w-0 group-hover:text-blue-600 group-hover:underline">
-          {material.original_name}
+        {hasClases ? (
+          open ? (
+            <ChevronDown className="w-3.5 h-3.5 shrink-0 text-gray-400" />
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5 shrink-0 text-gray-400" />
+          )
+        ) : (
+          <span className="w-3.5 shrink-0" />
+        )}
+        <span className="text-sm font-medium truncate">
+          {index + 1}. {entry.modulo_nombre}
+        </span>
+        <span className="ml-auto text-[11px] text-gray-400 shrink-0">
+          {entry.total}
         </span>
       </button>
-      {typeBadge(material.file_type)}
-      {showCampania && material.campania_nombre && (
-        <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-medium shrink-0">
-          {material.campania_nombre}
-        </span>
-      )}
-      <span className="text-xs text-gray-400 shrink-0">
-        {formatBytes(material.size)}
-      </span>
 
-      {confirming ? (
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-xs text-red-600">¿Eliminar?</span>
-          <button
-            type="button"
-            onClick={() => onDelete(material.id)}
-            className="text-xs px-2 py-0.5 bg-red-600 text-white rounded hover:bg-red-700"
-          >
-            Sí
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirming(false)}
-            className="text-xs px-2 py-0.5 border border-gray-300 rounded hover:bg-gray-50 text-gray-600"
-          >
-            No
-          </button>
+      {hasClases && open && (
+        <div className="ml-5 mt-0.5 space-y-0.5 border-l border-gray-100 pl-2.5">
+          {entry.submodulos.map((s, i) => {
+            const active = moduloActivo && selected?.submoduloId === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => onSelect(entry.modulo_id, s.id)}
+                className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-md text-left text-xs transition-colors ${
+                  active
+                    ? "bg-blue-50 text-[#0056D2] font-medium"
+                    : "text-gray-500 hover:bg-gray-50 hover:text-gray-700"
+                }`}
+              >
+                <span className="shrink-0 text-gray-400">Clase {i + 1}</span>
+                <span className="truncate">{s.titulo}</span>
+              </button>
+            );
+          })}
         </div>
-      ) : (
+      )}
+    </div>
+  );
+}
+
+// ── Panel de edición (columna derecha / modal en pantallas chicas) ──────────
+
+function EditPanel({
+  material,
+  onClose,
+  onPreview,
+}: {
+  material: Material;
+  onClose: () => void;
+  onPreview: (m: Material) => void;
+}) {
+  const [titulo, setTitulo] = useState(material.titulo ?? material.original_name);
+  const [tipoRecurso, setTipoRecurso] = useState<TipoRecurso>(
+    material.tipo_recurso ?? "otro",
+  );
+  const [obligatorio, setObligatorio] = useState(esObligatorio(material));
+  const [publicado, setPublicado] = useState(estaPublicado(material));
+  const [updateMaterial, { isLoading: saving }] = useUpdateMaterialMutation();
+
+  const handleGuardar = async () => {
+    try {
+      await updateMaterial({
+        id: material.id,
+        titulo,
+        tipo_recurso: tipoRecurso,
+        obligatorio,
+        publicado,
+      }).unwrap();
+      sweetAlert("success", "Recurso actualizado.", "Listo");
+    } catch (err) {
+      const detail = (err as { data?: { detail?: string } })?.data?.detail;
+      sweetAlert("error", detail ?? "No se pudo actualizar el recurso.", "Error");
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold text-gray-900">Editar recurso</h3>
         <button
           type="button"
-          onClick={() => setConfirming(true)}
-          className="shrink-0 opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 transition-all"
+          onClick={onClose}
+          className="xl:hidden text-gray-400 hover:text-gray-600"
         >
-          <Trash2 className="w-4 h-4" />
+          <X className="w-4 h-4" />
         </button>
-      )}
+      </div>
+
+      <div>
+        <label className="block text-xs font-medium text-gray-700 mb-1">
+          Título visible para el alumno
+        </label>
+        <input
+          type="text"
+          value={titulo}
+          onChange={(e) => setTitulo(e.target.value)}
+          className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        />
+        <p className="text-[11px] text-gray-400 mt-1">
+          El alumno verá este título en su clase.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <p className="font-medium text-gray-500 mb-1">Módulo</p>
+          <p className="text-gray-800 truncate">{material.modulo_nombre ?? "—"}</p>
+        </div>
+        <div>
+          <p className="font-medium text-gray-500 mb-1">Clase</p>
+          <p className="text-gray-800 truncate">{material.submodulo_nombre ?? "—"}</p>
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-xs font-medium text-gray-700 mb-1">
+          Tipo de recurso
+        </label>
+        <select
+          value={tipoRecurso}
+          onChange={(e) => setTipoRecurso(e.target.value as TipoRecurso)}
+          className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+        >
+          {TIPO_RECURSO_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label className="block text-xs font-medium text-gray-700 mb-1">
+          Obligatorio o complementario
+        </label>
+        <select
+          value={obligatorio ? "obligatorio" : "complementario"}
+          onChange={(e) => setObligatorio(e.target.value === "obligatorio")}
+          className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+        >
+          <option value="obligatorio">Obligatorio</option>
+          <option value="complementario">Complementario</option>
+        </select>
+      </div>
+
+      <div>
+        <p className="block text-xs font-medium text-gray-700 mb-2">Visibilidad</p>
+        <div className="space-y-2">
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="radio"
+              checked={!publicado}
+              onChange={() => setPublicado(false)}
+              className="mt-0.5"
+            />
+            <span className="text-sm text-gray-800">
+              Borrador
+              <span className="block text-[11px] text-gray-400">
+                Solo visible para administradores
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="radio"
+              checked={publicado}
+              onChange={() => setPublicado(true)}
+              className="mt-0.5"
+            />
+            <span className="text-sm text-gray-800">
+              Publicado
+              <span className="block text-[11px] text-gray-400">
+                Visible para los alumnos de esta clase
+              </span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 pt-2">
+        <button
+          type="button"
+          onClick={() => onPreview(material)}
+          className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-gray-200 text-gray-600 rounded-lg hover:bg-gray-50"
+        >
+          <Eye className="w-3.5 h-3.5" />
+          Vista previa como alumno
+        </button>
+        <button
+          type="button"
+          onClick={handleGuardar}
+          disabled={saving}
+          className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-60"
+        >
+          {saving ? "Guardando…" : "Guardar cambios"}
+        </button>
+      </div>
     </div>
   );
 }
 
 // ── Main component ─────────────────────────────────────────────────────────
 
-const TIPO_FILTERS = [
-  { value: "all", label: "Todos" },
-  { value: "video", label: "Video" },
-  { value: "pdf", label: "PDF" },
-  { value: "image", label: "Imagen" },
-  { value: "document", label: "Documento" },
-  { value: "audio", label: "Audio" },
-];
-
 interface Props {
   programaId: string;
 }
 
 export default function ProgramMaterialesTab({ programaId }: Props) {
-  const [filterTipo, setFilterTipo] = useState("all");
   const [selectedCampania, setSelectedCampania] = useState<
     number | undefined
   >();
-  const [deleting, setDeleting] = useState<number | null>(null);
-  const [openStates, setOpenStates] = useState<Record<string, boolean>>({});
-  const [uploadModal, setUploadModal] = useState<{
-    key: string;
-    modulo: ModuloMaterial;
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [selected, setSelected] = useState<{
+    moduloId: number;
+    submoduloId: number | null;
   } | null>(null);
-  const [uploadCampania, setUploadCampania] = useState<number | undefined>();
-  const [uploadModulo, setUploadModulo] = useState<number | undefined>();
+  const [editing, setEditing] = useState<Material | null>(null);
   const [previewing, setPreviewing] = useState<Material | null>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadSubmodulo, setUploadSubmodulo] = useState<number | undefined>();
 
   const { data: campaniasData } = useRetrieveCampaniasQuery({
     pagination: false,
@@ -356,70 +558,72 @@ export default function ProgramMaterialesTab({ programaId }: Props) {
   });
   const campaniasList: Campania[] = campaniasData ?? [];
 
-  const { data: modulos, refetch: refetchModulos } = useModulosProgramaQuery({
-    ref: programaId,
-    campania: selectedCampania,
-  });
-  // console.log(modulos);
+  const { data: programa } = useRetrieveProgramaQuery(programaId);
+  const { data: modulosMateriales, refetch: refetchModulos } =
+    useModulosProgramaQuery({ ref: programaId, campania: selectedCampania });
   const [deleteMaterial] = useDeleteMaterialMutation();
 
-  const applyFilter = useCallback(
-    (materials: Material[]) => {
-      const visibles = materials.filter(isMaterialVisible);
-      return filterTipo === "all"
-        ? visibles
-        : visibles.filter((m) => m.file_type === filterTipo);
-    },
-    [filterTipo],
-  );
+  // Árbol para la columna izquierda: combinamos los módulos con materiales
+  // (`modulosMateriales`) con la lista real de módulos/clases del programa
+  // (`programa.modulos_obj`) para saber qué clases (submódulos) existen,
+  // aunque todavía no tengan materiales.
+  const tree: ModuloTreeEntry[] = useMemo(() => {
+    const porModulo = programa?.modulos_obj ?? [];
+    return (modulosMateriales ?? []).map((m) => {
+      const def = porModulo.find((d) => d.id === m.modulo_id);
+      return {
+        modulo_id: m.modulo_id,
+        modulo_nombre: m.modulo_nombre,
+        submodulos: (def?.submodulos ?? [])
+          .filter((s): s is typeof s & { id: number } => s.id !== undefined)
+          .map((s) => ({ id: s.id as number, titulo: s.titulo })),
+        total: m.materiales.filter(isMaterialVisible).length,
+      };
+    });
+  }, [modulosMateriales, programa]);
 
-  const filteredCount = useMemo(
-    () =>
-      (modulos ?? []).reduce(
-        (sum, mod) => sum + applyFilter(mod.materiales).length,
-        0,
-      ),
-    [modulos, applyFilter],
+  useEffect(() => {
+    if (!selected && tree.length > 0) {
+      setSelected({ moduloId: tree[0].modulo_id, submoduloId: null });
+    }
+  }, [tree, selected]);
+
+  const moduloSeleccionado = modulosMateriales?.find(
+    (m) => m.modulo_id === selected?.moduloId,
   );
+  const claseSeleccionada = tree
+    .find((t) => t.modulo_id === selected?.moduloId)
+    ?.submodulos.find((s) => s.id === selected?.submoduloId);
+
+  const materiales = useMemo(() => {
+    const base = (moduloSeleccionado?.materiales ?? []).filter(
+      isMaterialVisible,
+    );
+    if (!selected || selected.submoduloId === null) return base;
+    return base.filter((m) => m.submodulo === selected.submoduloId);
+  }, [moduloSeleccionado, selected]);
 
   const handleDelete = async (id: number) => {
-    setDeleting(id);
+    setDeletingId(id);
     try {
       await deleteMaterial(id).unwrap();
       refetchModulos();
+      if (editing?.id === id) setEditing(null);
       sweetAlert("success", "Material eliminado.", "Listo");
     } catch (err) {
       const detail = (err as { data?: { detail?: string } })?.data?.detail;
       sweetAlert("error", detail ?? "Error al eliminar el material.", "Error");
     } finally {
-      setDeleting(null);
+      setDeletingId(null);
     }
   };
 
+  const submodulosDelModulo =
+    tree.find((t) => t.modulo_id === selected?.moduloId)?.submodulos ?? [];
+
   return (
     <div className="flex flex-col gap-5">
-      {/* Type filter */}
-      <div className="flex flex-wrap gap-2">
-        {TIPO_FILTERS.map((f) => (
-          <button
-            key={f.value}
-            type="button"
-            onClick={() => setFilterTipo(f.value)}
-            className={`text-xs px-3 py-1.5 rounded-full font-medium transition-colors border ${
-              filterTipo === f.value
-                ? "bg-blue-600 text-white border-blue-600"
-                : "bg-white text-gray-600 border-gray-200 hover:border-blue-400 hover:text-blue-600"
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
-        <span className="text-xs text-gray-400 self-center ml-auto">
-          {filteredCount} archivo{filteredCount !== 1 ? "s" : ""}
-        </span>
-      </div>
-
-      {/* Campania filter */}
+      {/* Campaña filter */}
       {campaniasList.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-gray-500 font-medium shrink-0">
@@ -453,159 +657,247 @@ export default function ProgramMaterialesTab({ programaId }: Props) {
         </div>
       )}
 
-      {(modulos ?? []).map((modulo, i) => {
-        // console.log(modulo);
-        const k = String(modulo.modulo_id ?? i);
-        const isOpen = openStates[k] ?? i === 0;
-        const materials = applyFilter(modulo.materiales);
-
-        return (
-          <div
-            key={k}
-            className="border border-gray-200 rounded-lg overflow-hidden"
-          >
-            <div className="bg-gray-50 px-4 py-2.5 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setOpenStates((p) => ({ ...p, [k]: !isOpen }))}
-                className="flex items-center gap-2 flex-1 text-left"
-              >
-                {isOpen ? (
-                  <ChevronDown className="w-4 h-4 text-gray-400 shrink-0" />
-                ) : (
-                  <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />
-                )}
-                <FolderOpen className="w-4 h-4 text-blue-500 shrink-0" />
-                <span className="text-sm font-semibold text-gray-700">
-                  Módulo {i + 1}: {modulo.modulo_nombre}
-                </span>
-                <span className="text-xs text-gray-400 bg-white border border-gray-200 rounded-full px-2 py-0.5 ml-1">
-                  {materials.length}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setUploadCampania(selectedCampania ?? campaniasList[0]?.id);
-                  setUploadModulo(modulo.modulo_id);
-                  setUploadModal({ key: k, modulo });
-                }}
-                className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-700 font-medium shrink-0"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Subir
-              </button>
-            </div>
-
-            {isOpen && (
-              <div>
-                {materials.length === 0 ? (
-                  <div className="px-4 py-6 text-center text-sm text-gray-400">
-                    Sin materiales en esta sección
-                  </div>
-                ) : (
-                  <div className="divide-y divide-gray-100">
-                    {materials.map((m) => (
-                      <MaterialRow
-                        key={m.id}
-                        material={m}
-                        onDelete={handleDelete}
-                        onPreview={setPreviewing}
-                        showCampania={selectedCampania === undefined}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        );
-      })}
-
-      {deleting !== null && (
-        <div className="fixed inset-0 bg-black/10 pointer-events-none" />
-      )}
-
-      <Modal
-        show={uploadModal !== null}
-        onClose={() => setUploadModal(null)}
-        maxWidth="md"
+      <div
+        className={`grid gap-5 lg:grid-cols-[260px_1fr] lg:items-start ${
+          editing ? "xl:grid-cols-[260px_1fr_320px]" : ""
+        }`}
       >
+        {/* ── Columna izquierda: módulos y clases ─────────────────── */}
+        <aside className="rounded-xl border border-gray-200 bg-white shadow-sm p-3 space-y-1 lg:sticky lg:top-4">
+          <h2 className="px-2 py-1.5 text-sm font-semibold text-gray-900">
+            Módulos y clases
+          </h2>
+          {tree.length === 0 ? (
+            <p className="px-2 py-4 text-xs text-gray-400">
+              Este programa no tiene módulos con materiales.
+            </p>
+          ) : (
+            tree.map((entry, i) => (
+              <ModuloTreeItem
+                key={entry.modulo_id}
+                entry={entry}
+                index={i}
+                selected={selected}
+                onSelect={(moduloId, submoduloId) =>
+                  setSelected({ moduloId, submoduloId })
+                }
+              />
+            ))
+          )}
+        </aside>
+
+        {/* ── Columna central: materiales de la clase/módulo ──────── */}
+        <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-gray-900">
+                Materiales {claseSeleccionada ? "de la clase" : "del módulo"}
+              </h2>
+              <p className="text-xs text-gray-400 mt-0.5 truncate">
+                {moduloSeleccionado
+                  ? `Módulo ${
+                      tree.findIndex((t) => t.modulo_id === selected?.moduloId) + 1
+                    } · ${
+                      claseSeleccionada
+                        ? `Clase · ${claseSeleccionada.titulo}`
+                        : moduloSeleccionado.modulo_nombre
+                    }`
+                  : "Selecciona un módulo"}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={!selected}
+              onClick={() => {
+                setUploadSubmodulo(selected?.submoduloId ?? undefined);
+                setUploadOpen(true);
+              }}
+              className="flex items-center gap-1.5 bg-blue-600 text-white text-xs font-semibold px-3.5 py-2 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 shrink-0"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Subir material
+            </button>
+          </div>
+
+          {materiales.length === 0 ? (
+            <div className="px-5 py-10 text-center text-sm text-gray-400">
+              Sin materiales en esta sección
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[560px] border-collapse">
+                <thead>
+                  <tr className="border-b border-gray-200 bg-gray-50/70 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                    <th className="px-5 py-3">Título para el alumno</th>
+                    <th className="px-5 py-3">Tipo</th>
+                    <th className="px-5 py-3">Archivo original</th>
+                    <th className="px-5 py-3">Visibilidad</th>
+                    <th className="px-5 py-3 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {materiales.map((m) => (
+                    <tr
+                      key={m.id}
+                      className={`border-b border-gray-100 last:border-0 hover:bg-[#0056D2]/[0.03] transition-colors cursor-pointer ${
+                        editing?.id === m.id ? "bg-blue-50/60" : ""
+                      }`}
+                      onClick={() => setEditing(m)}
+                    >
+                      <td className="px-5 py-3 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {fileIcon(m.file_type)}
+                          <span className="truncate font-medium text-gray-800">
+                            {m.titulo ?? m.original_name}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3 text-gray-600">{tipoLabel(m)}</td>
+                      <td className="px-5 py-3 text-gray-500 truncate max-w-[180px]">
+                        {m.original_name}
+                      </td>
+                      <td className="px-5 py-3">
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                            estaPublicado(m) ? "text-emerald-700" : "text-gray-500"
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              estaPublicado(m) ? "bg-emerald-500" : "bg-gray-400"
+                            }`}
+                          />
+                          {estaPublicado(m) ? "Publicado" : "Borrador"}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPreviewing(m);
+                            }}
+                            title="Vista previa"
+                            className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditing(m);
+                            }}
+                            title="Editar"
+                            className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingId === m.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDelete(m.id);
+                            }}
+                            title="Eliminar"
+                            className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors disabled:opacity-50"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* ── Columna derecha: editar recurso (solo xl) ────────────── */}
+        {editing && (
+          <div className="hidden xl:block rounded-xl border border-gray-200 bg-white p-5 lg:sticky lg:top-4">
+            <EditPanel
+              key={editing.id}
+              material={editing}
+              onClose={() => setEditing(null)}
+              onPreview={setPreviewing}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Editar recurso en modal para pantallas < xl */}
+      <div className="xl:hidden">
+        <Modal show={editing !== null} onClose={() => setEditing(null)} maxWidth="md">
+          {editing && (
+            <div className="p-6">
+              <EditPanel
+                key={editing.id}
+                material={editing}
+                onClose={() => setEditing(null)}
+                onPreview={setPreviewing}
+              />
+            </div>
+          )}
+        </Modal>
+      </div>
+
+      {/* Subir material */}
+      <Modal show={uploadOpen} onClose={() => setUploadOpen(false)} maxWidth="md">
         <div className="p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-base font-semibold text-gray-900">
                 Subir material
               </h3>
-              {uploadModal && (
+              {moduloSeleccionado && (
                 <p className="text-xs text-gray-500 mt-0.5">
-                  Módulo: {uploadModal.modulo.modulo_nombre}
+                  Módulo: {moduloSeleccionado.modulo_nombre}
                 </p>
               )}
             </div>
             <button
               type="button"
-              onClick={() => setUploadModal(null)}
+              onClick={() => setUploadOpen(false)}
               className="text-gray-400 hover:text-gray-600 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          {submodulosDelModulo.length > 0 && (
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">
-                Módulo
+                Clase
               </label>
               <select
-                value={uploadModulo ?? ""}
+                value={uploadSubmodulo ?? ""}
                 onChange={(e) =>
-                  setUploadModulo(
+                  setUploadSubmodulo(
                     e.target.value ? Number(e.target.value) : undefined,
                   )
                 }
                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
-                <option value="">Sin módulo</option>
-                {(modulos ?? []).map((m, i) => {
-                  // console.log(m);
-                  return (
-                    <option key={m.modulo_id} value={m.modulo_id}>
-                      {i + 1}. {m.modulo_nombre}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">
-                Campaña
-              </label>
-              <select
-                value={uploadCampania ?? ""}
-                onChange={(e) =>
-                  setUploadCampania(
-                    e.target.value ? Number(e.target.value) : undefined,
-                  )
-                }
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Sin campaña</option>
-                {campaniasList.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre}
+                <option value="">Sin clase específica</option>
+                {submodulosDelModulo.map((s, i) => (
+                  <option key={s.id} value={s.id}>
+                    Clase {i + 1} · {s.titulo}
                   </option>
                 ))}
               </select>
             </div>
-          </div>
+          )}
 
-          {uploadModal && (
+          {selected && (
             <SectionUploader
               programaId={programaId}
-              campaniaId={uploadCampania}
-              moduloId={uploadModulo}
+              campaniaId={selectedCampania}
+              moduloId={selected.moduloId}
+              submoduloId={uploadSubmodulo}
               onSuccess={() => refetchModulos()}
             />
           )}

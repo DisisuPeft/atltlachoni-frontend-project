@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
 import {
   useRetrieveProgramasQuery,
@@ -11,7 +11,6 @@ import {
 import { useRetrieveUserQuery } from "@/redux/features/auth/authApiSlice";
 import { ProgramaEducativo } from "@/redux/features/types/control-escolar/type";
 import { DataTable } from "@/app/utils/data-table";
-import ButtonLink from "../link-button";
 import { BookOpen, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import Swal from "sweetalert2";
 
@@ -134,12 +133,11 @@ const columns: ColumnDef<ProgramaEducativo>[] = [
     id: "acciones",
     header: "",
     cell: ({ row }) => (
-      <div className="flex items-center justify-end gap-2">
+      <div
+        className="flex items-center justify-end gap-2"
+        onClick={(e) => e.stopPropagation()}
+      >
         <ToggleStatusButton programa={row.original} />
-        <ButtonLink
-          path={`/dashboard/control-escolar/programas/${row.original.ref}`}
-          icon="eye-icon"
-        />
       </div>
     ),
   },
@@ -148,6 +146,7 @@ const columns: ColumnDef<ProgramaEducativo>[] = [
 // ── View ───────────────────────────────────────────────────────────────
 
 export default function ProgramasView() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("1");
 
@@ -217,6 +216,9 @@ export default function ProgramasView() {
         data={programas?.results ?? []}
         isLoading={isLoading}
         count={programas?.count ?? 0}
+        onRowClick={(p) =>
+          router.push(`/dashboard/control-escolar/programas/${p.ref}`)
+        }
         filters={[
           {
             type: "search",

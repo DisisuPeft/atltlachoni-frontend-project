@@ -288,6 +288,92 @@ export interface CampaniaAnuncioMeta {
   created_at: string;
 }
 
+/** Segmento real del endpoint público — depende del tipo del programa
+ * educativo de la campaña (Diplomado o Curso), nunca se adivina en el
+ * frontend: se obtiene de `url_publica`. */
+export type TipoProgramaRegistroGratis = "diplomado" | "curso";
+
+/** Token para que un prospecto se autoregistre gratis a un programa
+ * educativo (diplomado o curso) de una campaña, sin necesidad de login.
+ * Se genera desde el detalle de la campaña y se comparte como
+ * /{diplomado|curso}/{token}, según `url_publica`. */
+export interface TokenRegistroGratis {
+  id: number;
+  token: string;
+  campania: number;
+  expira_en: string;
+  limite_usos: number | null;
+  revocado_en: string | null;
+  created_at: string;
+  usos_actuales: number;
+  vigente: boolean;
+  /** Ruta del endpoint público en el backend, ej. "/api/public/diplomado/{token}/".
+   * De aquí se deriva el tipo (diplomado|curso); no se adivina. */
+  url_publica: string;
+  /** Diplomado de pago sugerido como venta cruzada en la landing pública.
+   * null si el token no tiene uno configurado. */
+  programa_cross_sell: number | null;
+  programa_cross_sell_nombre: string | null;
+}
+
+/** Extrae "diplomado" o "curso" de `url_publica` (ej. "/api/public/diplomado/xxx/").
+ * Regresa null si el formato no es el esperado, para no asumir un tipo incorrecto. */
+export function tipoDeUrlPublica(
+  urlPublica: string,
+): TipoProgramaRegistroGratis | null {
+  if (urlPublica.includes("/public/diplomado/")) return "diplomado";
+  if (urlPublica.includes("/public/curso/")) return "curso";
+  return null;
+}
+
+export interface GenerarTokenRegistroGratisBody {
+  campaniaId: number;
+  dias?: number;
+  limite_usos?: number | null;
+  /** id de un ProgramaEducativo de pago a sugerir como venta cruzada. */
+  programa_cross_sell?: number | null;
+}
+
+/** Diplomado de pago sugerido en la landing pública como siguiente paso. */
+export interface DiplomadoSugerido {
+  ref: string;
+  nombre: string;
+  /** Ya viene truncada a 200 caracteres por el backend. */
+  descripcion_corta: string;
+}
+
+export interface CursoGratisLanding {
+  campania_nombre: string;
+  programa_nombre: string;
+  programa_descripcion: string | null;
+  expira_en: string;
+  imagen_url: string | null;
+  banner_url: string | null;
+  duracion_horas: number | null;
+  duracion_meses: number | null;
+  modalidad_nombre: string | null;
+  institucion_nombre: string | null;
+  /** Solo nombres de módulo, en orden; arreglo vacío si el programa no tiene. */
+  temario: string[];
+  diplomado_sugerido: DiplomadoSugerido | null;
+}
+
+export interface CursoGratisRegistroBody {
+  token: string;
+  nombre: string;
+  apellido_paterno: string;
+  apellido_materno?: string;
+  email: string;
+  telefono?: string;
+}
+
+export interface CursoGratisRegistroResponse {
+  estudiante_ref: string;
+  inscripcion_id: number;
+  es_usuario_nuevo: boolean;
+  email: string;
+}
+
 export interface CampaniaAnuncioMetaBody {
   campania: number;
   identificador: string;
@@ -562,6 +648,14 @@ export interface ModuloMaterial {
   materiales: Material[];
 }
 
+export type TipoRecurso =
+  | "video"
+  | "lectura"
+  | "documento"
+  | "audio"
+  | "link"
+  | "otro";
+
 export interface Material {
   id: number;
   created_at: string;
@@ -569,6 +663,10 @@ export interface Material {
   deleted_at: string | null;
   status: number;
   original_name: string;
+  titulo?: string | null;
+  tipo_recurso?: TipoRecurso | null;
+  obligatorio?: boolean;
+  publicado?: boolean;
   storage_name: string;
   mime_type: string;
   size: number;

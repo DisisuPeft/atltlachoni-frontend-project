@@ -11,6 +11,7 @@ import {
   MiInscripcionPagos,
   ModuloConMateriales,
   ProgramaEducativoDetail,
+  TipoRecurso,
 } from "../types/control-escolar/type";
 import { PaginatedResponse } from "../types/paginated";
 import { MessageResponse } from "../types/reponse";
@@ -199,6 +200,23 @@ const alumnoApiSlice = apiSlice.injectEndpoints({
       }),
       invalidatesTags: [{ type: "Materiales" as const, id: "LIST" }],
     }),
+    updateMaterial: builder.mutation<
+      Material,
+      {
+        id: number;
+        titulo?: string;
+        tipo_recurso?: TipoRecurso;
+        obligatorio?: boolean;
+        publicado?: boolean;
+      }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/control-escolar/materiales/${id}/`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: [{ type: "Materiales" as const, id: "LIST" }],
+    }),
     getInscripcionesEstudiante: builder.query<
       InscripcionEstudianteDetail[],
       string
@@ -380,6 +398,7 @@ export const {
   useGetMaterialesModuloQuery,
   useGetMaterialesProgramaQuery,
   useDeleteMaterialMutation,
+  useUpdateMaterialMutation,
   useGetInscripcionesEstudianteQuery,
   useSubirComprobanteInscripcionMutation,
   useGetComprobantesInscripcionQuery,

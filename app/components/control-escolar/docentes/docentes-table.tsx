@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
 import { useGetMaestrosQuery } from "@/redux/features/control-escolar/maestrosApiSlice";
 import { useRetrieveUserQuery, useVerifyUserQuery } from "@/redux/features/auth/authApiSlice";
@@ -73,21 +73,10 @@ const columns: ColumnDef<MaestroPerfil>[] = [
     header: "Estado",
     cell: ({ row }) => <StatusBadge status={row.original.status} />,
   },
-  {
-    id: "acciones",
-    header: "",
-    cell: ({ row }) => (
-      <div className="flex justify-end">
-        <ButtonLink
-          icon="eye-icon"
-          path={`/dashboard/control-escolar/docentes/${row.original.ref}`}
-        />
-      </div>
-    ),
-  },
 ];
 
 export default function DocentesTable() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const search = searchParams.get("search") ?? "";
   const status = searchParams.get("status") ?? "all";
@@ -191,6 +180,9 @@ export default function DocentesTable() {
         pageSize={effectivePageSize || 1}
         controlledPage={page}
         onPageChange={setPage}
+        onRowClick={(m) =>
+          router.push(`/dashboard/control-escolar/docentes/${m.ref}`)
+        }
         filters={[
           {
             type: "search",

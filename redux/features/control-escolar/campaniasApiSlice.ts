@@ -4,6 +4,12 @@ import {
   CampaniaUpdateBody,
   CampaniaAnuncioMeta,
   CampaniaAnuncioMetaBody,
+  TokenRegistroGratis,
+  TipoProgramaRegistroGratis,
+  GenerarTokenRegistroGratisBody,
+  CursoGratisLanding,
+  CursoGratisRegistroBody,
+  CursoGratisRegistroResponse,
 } from "../types/control-escolar/type";
 import { PaginatedResponse } from "../types/paginated";
 
@@ -169,6 +175,81 @@ const campaniasApiSlice = apiSlice.injectEndpoints({
         method: "DELETE",
       }),
     }),
+
+    // ─── Curso gratis: tokens de autoregistro público ──────────────────
+    getTokensRegistroGratis: builder.query<TokenRegistroGratis[], number>({
+      query: (campaniaId) =>
+        `/control-escolar/campanias/${campaniaId}/tokens-registro-gratis/`,
+      providesTags: (result, _error, campaniaId) =>
+        result
+          ? [
+              ...result.map((t) => ({
+                type: "TokensRegistroGratis" as const,
+                id: t.id,
+              })),
+              { type: "TokensRegistroGratis" as const, id: campaniaId },
+            ]
+          : [{ type: "TokensRegistroGratis" as const, id: campaniaId }],
+    }),
+    generarTokenRegistroGratis: builder.mutation<
+      TokenRegistroGratis,
+      GenerarTokenRegistroGratisBody
+    >({
+      query: ({ campaniaId, ...body }) => ({
+        url: `/control-escolar/campanias/${campaniaId}/generar-token-registro-gratis/`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: (_result, _error, { campaniaId }) => [
+        { type: "TokensRegistroGratis" as const, id: campaniaId },
+      ],
+    }),
+    revocarTokenRegistroGratis: builder.mutation<
+      { detail: string },
+      { token: string; campaniaId: number }
+    >({
+      query: ({ token }) => ({
+        url: `/control-escolar/tokens-registro-gratis/${token}/revocar/`,
+        method: "POST",
+      }),
+      invalidatesTags: (_result, _error, { campaniaId }) => [
+        { type: "TokensRegistroGratis" as const, id: campaniaId },
+      ],
+    }),
+    actualizarCrossSellToken: builder.mutation<
+      TokenRegistroGratis,
+      { token: string; campaniaId: number; programa_cross_sell: number | null }
+    >({
+      query: ({ token, programa_cross_sell }) => ({
+        url: `/control-escolar/tokens-registro-gratis/${token}/programa-cross-sell/`,
+        method: "PATCH",
+        body: { programa_cross_sell },
+      }),
+      invalidatesTags: (_result, _error, { campaniaId }) => [
+        { type: "TokensRegistroGratis" as const, id: campaniaId },
+      ],
+    }),
+
+    // ─── Acceso gratis: landing y autoregistro públicos (sin login) ────
+    // El segmento (diplomado|curso) depende del tipo real del programa;
+    // lo da el backend en `url_publica` al generar/listar el token, nunca
+    // se adivina en el frontend.
+    getCursoGratisLanding: builder.query<
+      CursoGratisLanding,
+      { tipo: TipoProgramaRegistroGratis; token: string }
+    >({
+      query: ({ tipo, token }) => `/public/${tipo}/${token}/`,
+    }),
+    registrarCursoGratis: builder.mutation<
+      CursoGratisRegistroResponse,
+      CursoGratisRegistroBody & { tipo: TipoProgramaRegistroGratis }
+    >({
+      query: ({ tipo, token, ...body }) => ({
+        url: `/public/${tipo}/${token}/`,
+        method: "POST",
+        body,
+      }),
+    }),
   }),
 });
 
@@ -185,6 +266,12 @@ export const {
   useCreateCampaniaAnuncioMetaMutation,
   useUpdateCampaniaAnuncioMetaMutation,
   useDeleteCampaniaAnuncioMetaMutation,
+  useGetTokensRegistroGratisQuery,
+  useGenerarTokenRegistroGratisMutation,
+  useRevocarTokenRegistroGratisMutation,
+  useActualizarCrossSellTokenMutation,
+  useGetCursoGratisLandingQuery,
+  useRegistrarCursoGratisMutation,
 } = campaniasApiSlice;
 
 type UseRetrieveCampaniasQueryOptions = Parameters<
