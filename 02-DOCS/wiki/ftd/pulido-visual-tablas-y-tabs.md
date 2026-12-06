@@ -56,6 +56,40 @@ vacío/carga, hover, alineación de acciones y consistencia entre tablas.
 
 ## Next
 
-Ninguno pendiente de este alcance. Fuera de alcance (no tocado, por decisión explícita):
+Ninguno pendiente del alcance original. Fuera de alcance (no tocado, por decisión explícita):
 Usuarios de sistema, CRM, dashboard genérico, y cualquier cambio de columnas/lógica/estructura
 de navegación.
+
+## Adenda: fila reactiva en vez de botón "ver"
+
+**Intent:** en las tablas que usan `data-table.tsx` y tenían un botón "ver" explícito
+(ícono ojo/engranaje) para abrir el registro, quitar ese botón y que toda la fila sea
+clicable/navegable (teclado incluido), sin afectar otras acciones de la fila (toggles de
+estado).
+
+**Scope:** `app/utils/data-table.tsx` (nuevo prop `onRowClick`), `alumnos-table.tsx`,
+`docentes-table.tsx`, `programas-view.tsx` (conserva el botón de activar/desactivar,
+con `stopPropagation`), `campanias-view.tsx` (conserva el `StatusToggle`, con
+`stopPropagation`). `cartera-vencida-view.tsx` y `program-materiales-tab.tsx` ya tenían
+la fila reactiva — no se tocaron.
+
+**Checklist:**
+- [x] `data-table.tsx`: prop `onRowClick<T>`, fila con `cursor-pointer`, `role="button"`,
+      `tabIndex`, `onKeyDown` (Enter/Espacio) — accesible por teclado.
+- [x] `alumnos-table.tsx`: quitar columna "acciones" (botón ojo), `onRowClick` → detalle.
+- [x] `docentes-table.tsx`: idem.
+- [x] `programas-view.tsx`: quitar solo el botón ojo, conservar `ToggleStatusButton` con
+      `stopPropagation`, `onRowClick` → detalle.
+- [x] `campanias-view.tsx`: quitar columna "acciones" (era solo el botón ver), conservar
+      `StatusToggle` con `stopPropagation`, `onRowClick` → detalle (preserva `?ref=`).
+- [x] Verificación: `tsc --noEmit` limpio, `eslint` sin errores nuevos, `vitest run` 29/29,
+      `next build` sin errores.
+
+**Evidence:**
+- `npx tsc --noEmit -p .` → sin salida.
+- `npx eslint <5 archivos>` → 0 errores, 1 warning preexistente (`incompatible-library` en
+  `data-table.tsx`).
+- `npx vitest run` → `Test Files 4 passed (4)`, `Tests 29 passed (29)`.
+- `timeout 150 npx next build 2>&1 | grep -iE "error|fail"` → sin coincidencias.
+
+**Next:** ninguno pendiente.
