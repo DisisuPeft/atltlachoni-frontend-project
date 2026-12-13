@@ -34,6 +34,11 @@ import { PagoInscripcion } from "@/redux/features/types/control-escolar/type";
 import { Modal } from "../../common/modal";
 import StepEstudiante from "./steps";
 import {
+  EstudiantePostventaSection,
+  IniciarSeguimientoButton,
+  useIniciarSeguimiento,
+} from "../../postventa/iniciar-seguimiento";
+import {
   User,
   Mail,
   Phone,
@@ -589,12 +594,15 @@ function AplicarPagoModal({
   estudianteId,
   onClose,
   onPaymentSuccess,
+  onInscripcionPagada,
 }: {
   pago: PagoInscripcion;
   inscripcionId: number;
   estudianteId: string;
   onClose: () => void;
   onPaymentSuccess?: (pagoId: number) => void;
+  /** Se llama cuando un pago de tipo Inscripción queda completado. */
+  onInscripcionPagada?: () => void;
 }) {
   const [aplicar, { isLoading }] = useAplicarPagoMutation();
   const [monto, setMonto] = useState(pago.monto);
@@ -638,6 +646,18 @@ function AplicarPagoModal({
 
       if (alertRes.isConfirmed && onPaymentSuccess) {
         onPaymentSuccess(pago.id);
+      }
+
+      // Pago de inscripción liquidado: buen momento para ofrecer postventa.
+      const esInscripcion = /inscrip/i.test(
+        `${pago.tipo_pago_r ?? ""} ${pago.tipo_pago ?? ""}`,
+      );
+      if (
+        esInscripcion &&
+        resultado?.resultado === "aplicado" &&
+        onInscripcionPagada
+      ) {
+        onInscripcionPagada();
       }
     } catch (err: unknown) {
       const data = (err as { data?: Record<string, unknown> })?.data;
@@ -1091,6 +1111,7 @@ function InscripcionesTab({ uuid }: { uuid: string }) {
 
   const { data: inscripciones, isLoading } =
     useGetInscripcionesEstudianteQuery(uuid);
+  const { ofrecer: ofrecerPostventa } = useIniciarSeguimiento(uuid);
   // Estado de cuenta (Administrador/Tutor): estado_cobro y montos agregados por inscripción.
   const { data: estadoCuenta } = useGetEstadoCuentaEstudianteQuery(uuid, {
     skip: !canManagePagos,
@@ -1256,6 +1277,11 @@ function InscripcionesTab({ uuid }: { uuid: string }) {
             onPaymentSuccess={(pagoId) =>
               handleDescargarRecibo(pagoModal.inscripcionId, pagoId)
             }
+            onInscripcionPagada={
+              canManagePagos
+                ? () => ofrecerPostventa(pagoModal.inscripcionId)
+                : undefined
+            }
           />
         )}
       </Modal>
@@ -1302,6 +1328,14 @@ function InscripcionesTab({ uuid }: { uuid: string }) {
                 </div>
                 {cuenta && <EstadoCobroBadge estado={cuenta.estado_cobro} />}
               </div>
+              {canManagePagos && (
+                <div className="mt-3 pl-12">
+                  <IniciarSeguimientoButton
+                    estudianteRef={uuid}
+                    inscripcion={ins.id}
+                  />
+                </div>
+              )}
             </div>
 
             {/* Montos */}
@@ -1450,7 +1484,7 @@ function InscripcionesTab({ uuid }: { uuid: string }) {
 
 // ── Main component ───────────────────────────────────────────────────
 
-type Tab = "info" | "inscripciones";
+type Tab = "info" | "inscripciones" | "postventa";
 
 export default function EstudianteEditPage({ uuid, initialRef }: Props) {
   const [open, setOpen] = useState(false);
@@ -1482,6 +1516,7 @@ export default function EstudianteEditPage({ uuid, initialRef }: Props) {
   const tabs: { key: Tab; label: string }[] = [
     { key: "info", label: "Información personal" },
     { key: "inscripciones", label: "Inscripciones" },
+    { key: "postventa", label: "Postventa" },
   ];
 
   return (
@@ -1519,7 +1554,9 @@ export default function EstudianteEditPage({ uuid, initialRef }: Props) {
 
         {/* Tab content */}
         <div className="p-6">
-          {activeTab === "inscripciones" ? (
+          {activeTab === "postventa" ? (
+            <EstudiantePostventaSection estudianteRef={uuid} />
+          ) : activeTab === "inscripciones" ? (
             <InscripcionesTab uuid={uuid} />
           ) : (
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">

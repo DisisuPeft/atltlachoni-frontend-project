@@ -101,6 +101,11 @@ export const apiSlice = createApi({
     "Campanias",
     "Credenciales",
     "TokensRegistroGratis",
+    "CuentasPostventa",
+    "InteraccionesPostventa",
+    "TareasPostventa",
+    "HistorialPostventa",
+    "ReglasPostventa",
   ],
   endpoints: (builder) => ({}),
 });
